@@ -82,3 +82,5 @@ Run each line separately. The app command runs the source editor. The QA command
 | [test_verify.py](test_reports/20261225-132321-270628/test_verify.log) | 17 | 34.11 |
 | [test_view.py](test_reports/20261225-132321-270628/test_view.log) | 14 | 12.98 |
 | [test_workflow.py](test_reports/20261225-132321-270628/test_workflow.log) | 19 | 12.94 |
+
+The packaged self-test passed. The installed 6.29.0 executable opened and closed an isolated generated sample. Desktop and Start menu targets and icons, PDF registration and unchanged settings hash were verified.
