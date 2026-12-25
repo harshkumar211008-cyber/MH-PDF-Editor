@@ -132,6 +132,35 @@ class EasyTests(unittest.TestCase):
         self.assertEqual([i[3] for i in self.items()], ["Highlight"])
         self.assertIsNone(self.items()[0][2])
 
+    def test_crop_markup_and_properties_survive_save_as(self):
+        import studio
+        from PySide6.QtWidgets import QLineEdit
+        original = self.open("markup.pdf",pages=1)
+        before = original.read_bytes()
+        for mode, y in (("Underline",97),("Strike",127)):
+            self.w.select(mode)
+            self.drag((65,y),(150,y))
+        def title(sheet):
+            sheet.findChildren(QLineEdit)[0].setText("Sample review")
+            return 1
+        with patch.object(studio.Sheet, "exec", title):
+            self.w.properties()
+        self.w.extra_area("Crop",pdf.Rect(20,40,390,510),None,1)
+        self.assertEqual(self.w.doc.page.rect,pdf.Rect(0,0,370,470))
+        self.w.undo.click()
+        self.assertEqual(self.w.doc.page.rect,pdf.Rect(0,0,595,842))
+        self.w.redo.click()
+        destination = self.root/"reviewed.pdf"
+        with patch.object(self.w,"destination",return_value=str(destination)):
+            self.assertTrue(self.w.save_as())
+        self.assertEqual(original.read_bytes(),before)
+        with pdf.open(destination) as saved:
+            self.assertEqual(saved.metadata["title"],"Sample review")
+            self.assertEqual(saved[0].cropbox,pdf.Rect(20,40,390,510))
+            page = saved[0]
+            self.assertEqual([a.type[0] for a in page.annots()],
+                             [pdf.PDF_ANNOT_UNDERLINE,pdf.PDF_ANNOT_STRIKE_OUT])
+
     def test_highlight_tool_follows_words(self):
         self.open()
         self.w.select("Highlight")
