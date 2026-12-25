@@ -3,8 +3,16 @@ $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
 $Python = Join-Path $project '.venv\Scripts\python.exe'
 Set-Location -LiteralPath $PSScriptRoot
-$env:TEMP = $env:TMP = Join-Path $project 'Data\Temp'
-$env:PYINSTALLER_CONFIG_DIR = Join-Path $project 'Data\Temp\pyinstaller'
+$savedTEMP = $env:TEMP
+$savedTMP = $env:TMP
+$savedMH_PDF_DATA = $env:MH_PDF_DATA
+$savedPYTHONUTF8 = $env:PYTHONUTF8
+$savedPYTHONPATH = $env:PYTHONPATH
+$savedPYINSTALLER_CONFIG_DIR = $env:PYINSTALLER_CONFIG_DIR
+try {
+$env:TEMP = $env:TMP = Join-Path $PSScriptRoot '.qa'
+$env:MH_PDF_DATA = Join-Path $env:TEMP ('build-' + [guid]::NewGuid().ToString('N'))
+$env:PYINSTALLER_CONFIG_DIR = Join-Path $env:TEMP 'pyinstaller'
 $env:PYTHONUTF8 = '1'
 New-Item -ItemType Directory -Force $env:TEMP | Out-Null
 & $Python run_checks.py
@@ -25,3 +33,11 @@ Copy-Item -LiteralPath $built -Destination $target -Recurse
 New-Item -ItemType Directory -Force (Join-Path $target 'Licenses') | Out-Null
 Copy-Item -Path 'assets\*.txt' -Destination (Join-Path $target 'Licenses')
 Write-Output "Built and tested: $target"
+} finally {
+    $env:TEMP = $savedTEMP
+    $env:TMP = $savedTMP
+    $env:MH_PDF_DATA = $savedMH_PDF_DATA
+    $env:PYTHONUTF8 = $savedPYTHONUTF8
+    $env:PYTHONPATH = $savedPYTHONPATH
+    $env:PYINSTALLER_CONFIG_DIR = $savedPYINSTALLER_CONFIG_DIR
+}

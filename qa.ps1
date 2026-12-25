@@ -1,5 +1,12 @@
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
+$savedTEMP = $env:TEMP
+$savedTMP = $env:TMP
+$savedMH_PDF_DATA = $env:MH_PDF_DATA
+$savedPYTHONUTF8 = $env:PYTHONUTF8
+$savedPYTHONPATH = $env:PYTHONPATH
+$savedPYINSTALLER_CONFIG_DIR = $env:PYINSTALLER_CONFIG_DIR
+try {
 $env:PYTHONUTF8='1'
 $qa=Join-Path $PSScriptRoot '.qa'
 New-Item -ItemType Directory -Force -Path $qa | Out-Null
@@ -14,3 +21,11 @@ $lint=$LASTEXITCODE
 & $python run_checks.py
 if ($LASTEXITCODE) {throw 'Automated tests failed'}
 if ($lint) {throw 'Pyflakes reported issues'}
+} finally {
+    $env:TEMP = $savedTEMP
+    $env:TMP = $savedTMP
+    $env:MH_PDF_DATA = $savedMH_PDF_DATA
+    $env:PYTHONUTF8 = $savedPYTHONUTF8
+    $env:PYTHONPATH = $savedPYTHONPATH
+    $env:PYINSTALLER_CONFIG_DIR = $savedPYINSTALLER_CONFIG_DIR
+}

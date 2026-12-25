@@ -1,3 +1,9 @@
 PySide6-Essentials==6.12.1
 PyMuPDF==2.3
 PyInstaller==6.22.3
+
+# Existing certificate support
+pyHanko==0.38.2
+pyhanko-certvalidator==0.33.1
+asn1crypto==1.5.1
+cryptography==51.0.1
