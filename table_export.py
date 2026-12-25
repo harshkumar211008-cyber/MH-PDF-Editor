@@ -1,5 +1,4 @@
 """Extract detected PDF tables into an editable Excel workbook."""
-from pathlib import Path
 from zipfile import ZipFile,ZIP_DEFLATED
 from xml.etree.ElementTree import Element,SubElement,tostring
 import re

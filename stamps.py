@@ -11,8 +11,7 @@ from PySide6.QtCore import Qt, QRectF, QPointF, QSizeF
 from PySide6.QtGui import QImage, QPainter, QPen, QColor, QFont, QFontMetricsF, QPixmap, QRadialGradient, qGray
 from PySide6.QtWidgets import QDialog, QComboBox, QLineEdit, QCheckBox, QFormLayout, QLabel, QGridLayout, QPushButton, QMessageBox, QTabWidget, QWidget
 
-import theme
-from widgets import CENTER, HAND, INK, MUTED, Swatch, button, hbox, label, png_bytes, vbox
+from widgets import CENTER, HAND, INK, MUTED, button, hbox, label, png_bytes, vbox
 
 TILE = "QPushButton{background:white;border:1px solid #c9d4ea;border-radius:9px} QPushButton:hover,QPushButton:focus{border:2px solid #587bf2}"
 INKS = {"Blue": "#1f3fa8", "Violet": "#5b2a9d", "Red": "#c4202b", "Green": "#13703c", "Black": "#222428"}

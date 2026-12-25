@@ -3,9 +3,9 @@ from dataclasses import dataclass
 from pathlib import Path
 import json
 import theme
-from PySide6.QtCore import Qt, QSettings, QEvent
-from PySide6.QtWidgets import (QApplication, QDialog, QLineEdit, QListWidget, QListWidgetItem,
-    QMenu, QLabel)
+from PySide6.QtCore import Qt, QEvent
+from PySide6.QtWidgets import (QDialog, QLineEdit, QListWidget, QListWidgetItem,
+    QMenu)
 from widgets import button, label, vbox, hbox, icon, INK, MUTED
 
 

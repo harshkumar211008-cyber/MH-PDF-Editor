@@ -5,9 +5,8 @@ from tempfile import TemporaryDirectory
 
 import pymupdf as pdf
 import objects
-from PySide6.QtCore import Qt,QPoint,QTimer
+from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
 from main import Window,application
 from widgets import LEFT,ProtectDialog,ExportDialog
 from document import Document,open_pdf,write_copy,draw,write_text,segments,page_range

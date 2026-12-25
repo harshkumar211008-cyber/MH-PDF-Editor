@@ -4,7 +4,6 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QFrame, QCheckBox, QComboBox, QDoubleSpinBox, QSpinBox, QGraphicsDropShadowEffect
 
 import objects
-import theme
 from widgets import BLUE, MUTED, Swatch, button, hbox, label, rgb, rule
 
 SHAPED = ("Draw", "Line", "Arrow", "Box", "Oval", "Underline", "Strike")

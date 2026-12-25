@@ -7,7 +7,6 @@ from PySide6.QtWidgets import QCheckBox
 
 import ocr_review
 import studio
-import reading
 from test_easy import EasyTests
 from test_reading import notice, scanned, HINDI, found
 

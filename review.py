@@ -7,7 +7,7 @@ import theme
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QDialog,QLineEdit,QListWidget,QListWidgetItem,QInputDialog,QMessageBox,QFileDialog)
-from widgets import vbox,hbox,label,button,INK,MUTED,icon
+from widgets import vbox,hbox,label,button,INK,MUTED
 
 
 @dataclass

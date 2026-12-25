@@ -13,7 +13,7 @@ from main import application
 from photo_dialog import PhotoDialog
 from stamps import draw_stamp
 from test_easy import EasyTests
-from widgets import LEFT, png_bytes, typed_signature
+from widgets import LEFT, typed_signature
 
 W, H = 1200, 900
 
@@ -169,7 +169,8 @@ class WindowTests(EasyTests):
         self.assertFalse(self.w.replace_hint.isVisible())
 
     def test_drop_on_the_page_list_replaces_the_pdf(self):
-        first, other = self.open("first.pdf"), self.open("other.pdf")
+        first = self.open("first.pdf")
+        self.open("other.pdf")
         self.w.open_path(first)
         before = first.read_bytes()
         new = self.make("new.pdf", pages=5)

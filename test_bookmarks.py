@@ -4,7 +4,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import pymupdf as pdf
 from PySide6.QtCore import Qt,QTimer
-from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication,QLineEdit
 from main import application,Window
 from bookmark_tools import rename_bookmark,remove_branch,BookmarkDialog

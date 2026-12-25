@@ -3,8 +3,6 @@ from unittest.mock import patch
 import unittest
 
 import pymupdf as pdf
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QTextCursor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QMessageBox
 
@@ -23,7 +21,7 @@ STORY = ("This agreement is made between the supplier and the buyer for the deli
 def story(doc, subset=False, y=140):
     page = doc.new_page()
     writer = pdf.TextWriter(page.rect)
-    normal, bold, x, top = pdf.Font(fontfile=GEORGIA), pdf.Font(fontfile=BOLD), 60, y
+    normal, bold, x = pdf.Font(fontfile=GEORGIA), pdf.Font(fontfile=BOLD), 60
     for word in STORY.split():
         font = bold if word in ("30", "days") else normal
         width = font.text_length(word+" ", 12)

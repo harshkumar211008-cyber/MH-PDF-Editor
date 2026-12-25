@@ -212,7 +212,6 @@ def add(doc, page, meta, box, image=None):
     box = pdf.Rect(box)
     if box.is_empty or box.is_infinite:
         raise ValueError("Drag a larger area.")
-    index = page.number
     meta = {**meta, "turn": page.rotation}
     xref = doc.get_new_xref()
     doc.update_object(xref, f"<</Type/Annot/Subtype/Stamp/F 4/P {page.xref} 0 R/Rect {pdf_rect(page, box)}>>")
@@ -237,7 +236,6 @@ def place(doc, page, xref, box, restyle=None):
     old, box = bounds(doc, page, xref), pdf.Rect(box)
     if box.width < 1 or box.height < 1:
         raise ValueError("Choose a larger size.")
-    index = page.number
     changed = {**meta, **(restyle or {})}
     resized = abs(box.width - old.width) > .01 or abs(box.height - old.height) > .01
     if changed["kind"] == "Text" and (resized or restyle):
@@ -260,7 +258,6 @@ def place(doc, page, xref, box, restyle=None):
 
 def remove(doc, page, xref):
     """Remove one of our marks or any other annotation, with its pop-up."""
-    index = page.number
     if read(doc, xref) is None:
         annotation = page.load_annot(xref)
         if annotation is None:

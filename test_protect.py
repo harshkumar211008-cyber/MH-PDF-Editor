@@ -7,7 +7,7 @@ import unittest
 
 import pymupdf as pdf
 from PySide6.QtGui import QImage
-from PySide6.QtWidgets import QApplication, QInputDialog
+from PySide6.QtWidgets import QInputDialog
 
 import batch
 import objects
