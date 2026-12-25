@@ -36,7 +36,7 @@ import protection
 import theme
 
 APP = "MH PDF Editor"
-VERSION = "6.29.0"
+VERSION = "6.30.0"
 PDFS = "PDF documents (*.pdf)"
 IMAGES = "Images (*.jpg *.jpeg *.png *.bmp *.webp *.tiff *.tif *.heic *.heif)"
 IMAGE_EXTENSIONS = {".jpg",".jpeg",".png",".bmp",".webp",".tiff",".tif",".heic",".heif",".hif"}
@@ -611,7 +611,7 @@ class Window(Studio,QMainWindow):
                         ("F11",lambda:self.showNormal() if self.isFullScreen() else self.showFullScreen()),
                         ("Esc",self.escape_tool),("F1",self.help)]:
             s = QShortcut(QKeySequence(key),self)
-            s.activated.connect(lambda k=key,f=fn:f() if self.doc or k in ("Ctrl+O","Ctrl+N","Ctrl+Shift+N","Ctrl+K","Ctrl+Shift+P","F1","F11") else None)
+            s.activated.connect(lambda k=key,f=fn:f() if self.doc or k in ("Ctrl+O","Ctrl+N","Ctrl+Shift+N","Ctrl+K","Ctrl+Shift+P","Ctrl+Shift+F","F1","F11") else None)
 
     def shift_page(self,delta):
         if 0 <= self.doc.index + delta < len(self.doc.pdf):
@@ -2221,7 +2221,7 @@ class Window(Studio,QMainWindow):
         <p>Click a field and type. Tab moves to the next text field. <b>Forms > Flatten copy</b> saves a completed copy with fixed answers.</p>
         <h4>Read, copy and comment</h4>
         <p>Drag across words to select them, then copy or highlight. <b>Ctrl+F</b> searches the document.
-        Choose <b>Advanced</b> or press <b>Ctrl+Shift+F</b> for a list of matching text blocks, comments, bookmarks and form values. Choose a result to jump to its page. Password fields are excluded. For image-only pages, run Recognize text first. OCR ignores narrow solid stripes along the top and bottom of a page. Check word spacing and names before saving.
+        Choose <b>Advanced</b> or press <b>Ctrl+Shift+F</b> for a list of matching text blocks, comments, bookmarks and form values. Use <b>Choose PDFs</b> to select several files, even from the start screen with Ctrl+Shift+F. Open tabs use your current edits. Double-click a result to open its page. Select Details for skipped files. Password fields are excluded. For image-only pages, run Recognize text first. OCR ignores narrow solid stripes along the top and bottom of a page. Check word spacing and names before saving.
         <b>Note</b> adds a comment.</p>
         <h4>Saving</h4>
         <p><b>Ctrl+S</b> saves to the same file. The earlier version goes to the backups folder, in the menu (three dots).

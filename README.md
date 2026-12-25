@@ -1,8 +1,8 @@
-# MH PDF Editor 6.29
+# MH PDF Editor 6.30
 
 Edit, sign, stamp, fill, combine, convert and protect PDFs on your own computer. No account or internet is needed.
 
-Start it with `MH PDF Editor.exe` in `Versions\6.29.0`. Keep that folder together: the program needs the files beside it.
+Start it with `MH PDF Editor.exe` in `Versions\6.30.0`. Keep that folder together: the program needs the files beside it.
 
 ## The window
 
@@ -19,7 +19,8 @@ Start it with `MH PDF Editor.exe` in `Versions\6.29.0`. Keep that folder togethe
 | Find help | Press **F1** for the editor guide or **Ctrl+K** to find a tool by name. |
 | Change words | Double-click them, or choose **Edit text** and click them, then type on the page. Font, size and color stay the same. Lines flow again. With **Edit text**, drag a paragraph to move it |
 | Change one line only | **Edit text**, then turn off **Whole paragraphs** |
-| Search comments, bookmarks and form values | **Ctrl+Shift+F** or **Ctrl+F > Advanced**. Select the sources, type a phrase and double-click a result. Results cover the first 2,000 matching items in the open PDF, one per text block, comment, local bookmark or text/list field. Password fields are skipped. Run OCR first on image-only pages. |
+| Search several local PDFs offline | Press **Ctrl+Shift+F** from the start screen or editor, click **Choose PDFs**, select files with Ctrl or Shift, and enter a phrase. Double-click a result or press Enter to jump to the page. **Stop** keeps partial results. **Details** lists skipped files or incomplete pages. Open protected files with their password first. Open tabs use current edits. No persistent search index is created. |
+| Search comments, bookmarks and form values | **Ctrl+Shift+F** or **Ctrl+F > Advanced**. Select the sources, type a phrase and double-click a result. Results cover the first 2,000 matching items across the selected PDFs or current document, one per text block, comment, local bookmark or text/list field. Password fields are skipped. Run OCR first on image-only pages. |
 | Read scans with colored edges | **Convert > Read scans** ignores narrow solid stripes at the top or bottom of the recognition image. The visible page stays intact. Check names and word spacing. |
 | Keep a signed or externally changed original | Press **Ctrl+Shift+S** and choose a separate file. Choosing the current path still checks for outside edits and signature risks. Decline to keep your draft open. |
 | Find and replace | Ctrl+H. One undo reverses **Replace all** |

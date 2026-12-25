@@ -301,7 +301,19 @@ def check(app,window):
             with pdf.open(stream=plain.tobytes()) as other:
                 other[0].insert_text((60,120),"New words")
                 other[0].add_text_annot((90,140), "Check this note")
-                from advanced_search import sources
+                from advanced_search import AdvancedSearch, sources
+                plain.save(root/"search-first.pdf")
+                other.save(root/"search-second.pdf")
+                search = AdvancedSearch(window,"Signed words")
+                try:
+                    search.set_files([root/"search-first.pdf",root/"search-second.pdf"])
+                    for _ in range(2):
+                        search.timer.stop()
+                        search.step()
+                    assert search.results.count()==2 and not search.issues and search.owned is None
+                finally:
+                    search.reject()
+                    search.deleteLater()
                 assert any(value == "Check this note" for _,value,_ in sources(other[0], {"Comments"}, {}))
                 result=compare.compare(plain,other)
                 assert result["notes"][0,0][0][2] == "Check this note"

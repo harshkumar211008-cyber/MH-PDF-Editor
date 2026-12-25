@@ -251,6 +251,136 @@ class FrameTests(EasyTests):
             dialog.reject()
             dialog.deleteLater()
 
+    def test_multi_search_results_and_navigation(self):
+        from advanced_search import AdvancedSearch
+        current = self.open("draft.pdf", pages=1, text="Not selected")
+        self.assertTrue(self.w.change(lambda: self.w.doc.page.insert_text((45,180),"Orchid draft")))
+        a = self.make("report.pdf",pages=1,text="Orchid quote")
+        (self.root/"other").mkdir()
+        b = self.root/"other"/"report.pdf"
+        with pdf.open() as doc:
+            doc.new_page().insert_text((60,90),"Orchids")
+            page = doc.new_page()
+            page.set_rotation(90)
+            page.add_text_annot((50,80),"Orchid delivery")
+            doc.set_toc([[1,"Orchid approval",2]])
+            doc.save(b)
+        paths = [a,b,current]
+        before = [p.read_bytes() for p in paths]
+        def choose(d):
+            d.set_files(paths+[a])
+            d.options["Whole words"].setChecked(True)
+            d.query.setText("Orchid")
+            self.wait_search(d)
+            self.assertEqual(d.results.count(),4)
+            items = [d.results.item(i) for i in range(4)]
+            self.assertIn("other",items[1].toolTip())
+            self.assertIn("draft",items[-1].text())
+            self.assertEqual(len(self.w.sessions),1)
+            d.results.setCurrentRow(next(i for i,x in enumerate(items) if "delivery" in x.text()))
+            d.open_result()
+            return d.result()
+        with patch.object(AdvancedSearch,"exec",choose):
+            self.w.advanced_search()
+        self.assertEqual(self.w.path,b.resolve())
+        self.assertEqual(self.w.doc.index,1)
+        self.assertEqual(len(self.w.sessions),2)
+        self.w.files.setCurrentIndex(0)
+        self.assertTrue(self.w.doc.dirty)
+        self.w.undo.click()
+        self.assertNotIn("Orchid",self.w.doc.page.get_text())
+        self.w.redo.click()
+        self.assertIn("Orchid",self.w.doc.page.get_text())
+        self.assertEqual([p.read_bytes() for p in paths],before)
+
+    def wait_search(self,d):
+        for _ in range(500):
+            if not d.timer.isActive():
+                break
+            QTest.qWait(10)
+        self.assertFalse(d.timer.isActive(),d.status.text())
+
+    def test_multi_search_bad_files_and_no_open_tab(self):
+        from advanced_search import AdvancedSearch
+        bad = self.root/"damaged.pdf"
+        bad.write_bytes(b"invalid")
+        locked = self.root/"locked.pdf"
+        with pdf.open() as doc:
+            doc.new_page().insert_text((60,90),"Orchid private")
+            doc.save(locked,encryption=pdf.PDF_ENCRYPT_AES_256,user_pw="fixture",owner_pw="owner")
+        good = self.make("good.pdf", pages=1, text="Orchid")
+        d = AdvancedSearch(self.w)
+        try:
+            with patch("advanced_search.QFileDialog.getOpenFileNames",
+                       return_value=([str(p) for p in [bad,locked,self.root/"missing.pdf",good]],"")):
+                d.choose_button.click()
+            d.query.setText("Orchid")
+            self.wait_search(d)
+            self.assertEqual(d.results.count(),1)
+            self.assertIn("good.pdf",d.results.item(0).text())
+            self.assertIn("3",d.issue_button.text())
+            self.assertIn("locked.pdf",d.issue_button.toolTip())
+            self.assertFalse(self.w.sessions)
+            d.query.setText("no such phrase")
+            self.wait_search(d)
+            self.assertEqual(d.results.count(),0)
+            self.assertFalse(d.open_button.isEnabled())
+        finally:
+            d.reject()
+            d.deleteLater()
+
+    def test_multi_search_cancel_releases_files_and_reset(self):
+        from advanced_search import AdvancedSearch
+        self.open("current.pdf",pages=1,text="Current")
+        other = self.make("large.pdf",pages=128,text="Orchid")
+        d = AdvancedSearch(self.w,"Orchid")
+        try:
+            d.set_files([other])
+            for _ in range(100):
+                if d.results.count():
+                    break
+                QTest.qWait(10)
+            self.assertGreater(d.results.count(),0)
+            d.stop_button.click()
+            self.assertFalse(d.timer.isActive())
+            self.assertIn("Stopped",d.status.text())
+            other.rename(self.root/"closed.pdf")
+            d.current_button.click()
+            d.query.setText("Current")
+            self.wait_search(d)
+            self.assertEqual(d.results.count(),1)
+            self.assertNotIn("large.pdf",d.results.item(0).text())
+        finally:
+            d.reject()
+            d.deleteLater()
+
+    def test_multi_search_shortcut_and_changed_result(self):
+        from advanced_search import AdvancedSearch
+        path = self.make("changing.pdf", pages=1, text="Orchid")
+        handled = []
+        def exercise(d):
+            handled.append(d.status.text())
+            d.set_files([path])
+            d.query.setText("Orchid")
+            self.wait_search(d)
+            self.assertEqual(d.results.count(),1)
+            with patch("advanced_search.QFileDialog.getOpenFileNames",return_value=([], "")):
+                d.choose_button.click()
+            self.assertEqual(d.results.count(),1)
+            path.write_bytes(path.read_bytes()+b"\n")
+            d.open_result()
+            self.assertIn("changed",d.status.text())
+            self.assertFalse(d.result())
+            d.query.setText("orchid")
+            self.wait_search(d)
+            d.open_result()
+            return d.result()
+        key = next(k for k in self.w.findChildren(QShortcut) if k.key()==QKeySequence("Ctrl+Shift+F"))
+        with patch.object(AdvancedSearch,"exec",exercise):
+            key.activated.emit()
+        self.assertEqual(handled,["Choose PDFs to start a search."])
+        self.assertEqual(self.w.path,path.resolve())
+
     def test_find_field(self):
         self.open(pages=2)
         self.assertTrue(self.w.search_box.isVisible())

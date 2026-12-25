@@ -414,17 +414,23 @@ class FindBar(QWidget):
 class Studio(Workflow,Trust):
     def advanced_search(self):
         from advanced_search import AdvancedSearch
-        if not self.doc or not self.canvas.finish_text():
+        if self.doc and not self.canvas.finish_text():
             return
         dialog = AdvancedSearch(self, self.find.query.text() or self.search_box.text())
         try:
             if dialog.exec():
                 number, box = dialog.target
+                if dialog.target_path is not None and not self.open_path(dialog.target_path):
+                    return
+                if not self.doc or number >= len(self.doc.pdf):
+                    self.notice("The page changed. Search again.")
+                    return
                 self.find.dismiss()
                 self.go(number)
                 if box is not None:
                     self.canvas.reveal(number, box)
         finally:
+            dialog.release()
             dialog.deleteLater()
 
     def show_find(self):
