@@ -1,0 +1,15 @@
+__pycache__/
+build/
+dist/
+*.spec
+test_reports/
+isolated-*/
+remoteIpMoProxy_*/
+*.pdf
+*.pfx
+*.pem
+*.key
+*.ini
+*.log
+.qa/
+.ruff_cache/
