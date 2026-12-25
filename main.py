@@ -36,7 +36,7 @@ import protection
 import theme
 
 APP = "MH PDF Editor"
-VERSION = "6.28.0"
+VERSION = "6.29.0"
 PDFS = "PDF documents (*.pdf)"
 IMAGES = "Images (*.jpg *.jpeg *.png *.bmp *.webp *.tiff *.tif *.heic *.heif)"
 IMAGE_EXTENSIONS = {".jpg",".jpeg",".png",".bmp",".webp",".tiff",".tif",".heic",".heif",".hif"}
@@ -2018,10 +2018,13 @@ class Window(Studio,QMainWindow):
                 return False
         else:
             path = target
-            if not self.doc.dirty and path.exists():
+        # Save As can resolve to the current file, including via a path alias.
+        # Keep the overwrite warnings even when a file picker was used.
+        if not fresh or (self.path.is_absolute() and same_file(self.path,path)):
+            if not fresh and not self.doc.dirty and path.exists():
                 self.notice("Everything is already saved.")
                 return True
-            if self.doc.pdf.get_sigflags()>0 and not session.backed_up:
+            if self.doc.pdf.get_sigflags()>0 and (fresh or not session.backed_up):
                 if QMessageBox.question(self,APP,"This PDF contains digital signature fields. Saving changes can invalidate signatures. "
                         "Use Save as to keep the signed original.\n\nSave over this file anyway?",
                         buttons.Yes|buttons.No,buttons.No)!=buttons.Yes:
@@ -2222,7 +2225,7 @@ class Window(Studio,QMainWindow):
         <b>Note</b> adds a comment.</p>
         <h4>Saving</h4>
         <p><b>Ctrl+S</b> saves to the same file. The earlier version goes to the backups folder, in the menu (three dots).
-        <b>Ctrl+Shift+S</b> saves under a new name. Unsaved work is stored every 15 seconds in case of a crash.</p>
+        <b>Ctrl+Shift+S</b> saves under a new name. Choose a different file to keep the original. Selecting the open file still checks for outside changes and signature risks. Unsaved work is stored every 15 seconds in case of a crash.</p>
         <h4>Scans and photos</h4>
         <p>In <b>Convert &gt; Read scans</b>, tick <b>Review uncertain words</b> to compare two readings. Select a row to see the original scan. The first reading is kept. Both readings can miss errors.</p>
         <p><b>Scan photos</b> turns phone photos of paper into straight, clean pages. Check that the green line follows the paper, and drag its dots if not. iPhone photos (HEIC) work too.

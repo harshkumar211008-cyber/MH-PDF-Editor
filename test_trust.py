@@ -5,7 +5,6 @@ from unittest.mock import patch
 import unittest
 
 import pymupdf as pdf
-from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QMessageBox
 
 import certificates
@@ -397,6 +396,21 @@ class WindowTests(EasyTests):
         self.assertTrue(self.w.doc.dirty)
         self.assertEqual(source.read_bytes(), original)
         self.assertEqual(baseline.read_bytes(), original)
+
+    def test_save_as_current_signed_path_warns(self):
+        with simple() as doc:
+            signer = certificates.from_file(certificates.create(self.root/"qa.pfx", "Sample QA", "sample12"), "sample12")
+            signed = certificates.sign(doc.tobytes(), signer, 0, certificates.place(doc[0], "Bottom right"))
+        path = self.root/"signed.pdf"
+        path.write_bytes(signed)
+        self.assertTrue(self.w.open_path(path))
+        self.w.rotate()
+        with patch.object(self.w, "destination", return_value=str(path)), \
+                patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No) as prompt:
+            self.assertFalse(self.w.save_as())
+            self.assertIn("signature", prompt.call_args.args[2])
+        self.assertEqual(path.read_bytes(), signed)
+        self.assertTrue(self.w.doc.dirty)
 
     def test_compare_opens_a_report(self):
         first = self.open("first.pdf", pages=2)

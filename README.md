@@ -1,8 +1,8 @@
-# MH PDF Editor 6.28
+# MH PDF Editor 6.29
 
 Edit, sign, stamp, fill, combine, convert and protect PDFs on your own computer. No account or internet is needed.
 
-Start it with `MH PDF Editor.exe` in `Versions\6.28.0`. Keep that folder together: the program needs the files beside it.
+Start it with `MH PDF Editor.exe` in `Versions\6.29.0`. Keep that folder together: the program needs the files beside it.
 
 ## The window
 
@@ -21,6 +21,7 @@ Start it with `MH PDF Editor.exe` in `Versions\6.28.0`. Keep that folder togethe
 | Change one line only | **Edit text**, then turn off **Whole paragraphs** |
 | Search comments, bookmarks and form values | **Ctrl+Shift+F** or **Ctrl+F > Advanced**. Select the sources, type a phrase and double-click a result. Results cover the first 2,000 matching items in the open PDF, one per text block, comment, local bookmark or text/list field. Password fields are skipped. Run OCR first on image-only pages. |
 | Read scans with colored edges | **Convert > Read scans** ignores narrow solid stripes at the top or bottom of the recognition image. The visible page stays intact. Check names and word spacing. |
+| Keep a signed or externally changed original | Press **Ctrl+Shift+S** and choose a separate file. Choosing the current path still checks for outside edits and signature risks. Decline to keep your draft open. |
 | Find and replace | Ctrl+H. One undo reverses **Replace all** |
 | Read text in photos on a page with existing text | Choose **Convert > Read scans**, then click a recognized line to edit it. You can also double-click a photo in Hand mode and accept the prompt. |
 | Edit a scanned paragraph | Click the first recognized line with **Edit text**, choose **Edit more lines**, then set the number of aligned lines before typing. Keep one line per row or select **Wrap paragraph** to flow text within the selected rows. Centered blocks use the original width of each row. For mixed scripts the editor looks for matching letters on the line to estimate font weight and color. Check the lines and click **Apply**. Undo restores the group. |
@@ -131,3 +132,7 @@ Everything the app stores is in the `Data` folder of `D:\MH PDF Editor`:
 Python 3.11 is in `..\.venv`. `run_checks.py` runs every test. If veraPDF is in `..\analysis\tools\verapdf`, the archive copies are checked with it too. `build.ps1` tests, builds, self-tests the result and places it in `..\Versions`.
 
 The PDF engine is PyMuPDF / MuPDF (AGPL-3.0). The interface uses PySide6 / Qt. Icons are from Lucide. The logo lettering is drawn from Red Hat Text (SIL Open Font License). Licence texts are in `assets`.
+
+## Local regression checks
+
+From the source directory run `& .\qa.ps1` in PowerShell. This uses the existing project environment with psutil, Pyflakes and PDFium under the project QA tools, plus the existing Office, Java and veraPDF prerequisites. Reports are under `test_reports`. Run the app with `& '..\.venv\Scripts\python.exe' main.py`.

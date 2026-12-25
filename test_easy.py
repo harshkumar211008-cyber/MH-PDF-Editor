@@ -14,7 +14,7 @@ import objects
 import theme
 from main import Window, application, use_theme
 from operations import create_field
-from widgets import LEFT, SignatureDialog, typed_signature
+from widgets import LEFT, SignatureDialog
 
 ANSWER = QMessageBox.StandardButton
 
@@ -263,6 +263,25 @@ class EasyTests(unittest.TestCase):
         self.assertEqual(path.read_bytes(), original+b"\n")
         backup.unlink()
 
+    def test_save_as_current_path_respects_outside_changes(self):
+        path = self.open("draft.pdf", pages=1)
+        self.w.rotate()
+        replacement = self.make("other.pdf", pages=2, text="Newer revision").read_bytes()
+        path.write_bytes(replacement)
+        with patch.object(self.w, "destination", return_value=str(path)), \
+                patch.object(QMessageBox, "question", return_value=ANSWER.No) as prompt:
+            self.assertFalse(self.w.save_as())
+            self.assertIn("another program", prompt.call_args.args[2])
+        self.assertEqual(path.read_bytes(), replacement)
+        self.assertTrue(self.w.doc.dirty)
+        self.assertEqual(self.w.doc.page.rotation, 90)
+        copy = self.root/"separate.pdf"
+        with patch.object(self.w, "destination", return_value=str(copy)):
+            self.assertTrue(self.w.save_as())
+        with pdf.open(copy) as saved:
+            self.assertEqual(saved[0].rotation, 90)
+        self.assertEqual(path.read_bytes(), replacement)
+
     def test_tabs_keep_documents_separate(self):
         first = self.open("one.pdf", text="First file")
         second = self.open("two.pdf", text="Second file")
@@ -324,7 +343,7 @@ class EasyTests(unittest.TestCase):
         with patch.object(QMessageBox, "question", return_value=ANSWER.Yes):
             self.drag((90, 270), (300, 340))
         self.assertTrue(self.w.save())
-        data = path.read_bytes()
+        path.read_bytes()
         with pdf.open(path) as saved:
             self.assertNotIn("4321", saved[0].get_text())
             for xref in range(1, saved.xref_length()):
