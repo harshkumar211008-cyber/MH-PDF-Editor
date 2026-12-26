@@ -554,6 +554,34 @@ class FrameTests(EasyTests):
         self.assertTrue(self.w.doc.dirty)
         self.assertEqual(current.read_bytes(), before)
 
+    def test_multi_search_enter_earlier_result_during_next_file(self):
+        from advanced_search import AdvancedSearch
+        first = self.make("first.pdf", pages=2, text="Orchid invoice")
+        second = self.make("other.pdf", pages=5, text="Orchid receipt")
+        def choose(d):
+            d.set_files([first,second])
+            d.query.setText("Orchid")
+            # Advance to page one of the second file without a timing race.
+            for _ in range(3):
+                d.timer.stop()
+                d.step()
+            self.assertEqual(d.results.count(),3)
+            self.assertTrue(d.timer.isActive())
+            scanning = d.owned
+            self.assertFalse(scanning.is_closed)
+            d.results.setCurrentRow(1)
+            QTest.keyClick(d.query, Qt.Key.Key_Return)
+            self.assertTrue(d.result())
+            self.assertTrue(scanning.is_closed)
+            self.assertFalse(d.timer.isActive())
+            return d.result()
+        with patch.object(AdvancedSearch,"exec",choose):
+            self.w.advanced_search()
+        self.assertEqual(len(self.w.sessions),1)
+        self.assertEqual(self.w.path,first.resolve())
+        self.assertEqual(self.w.doc.index,1)
+        self.assertFalse(self.w.doc.dirty)
+
     def test_find_field(self):
         self.open(pages=2)
         self.assertTrue(self.w.search_box.isVisible())
