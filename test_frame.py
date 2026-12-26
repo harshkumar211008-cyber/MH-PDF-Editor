@@ -500,6 +500,31 @@ class FrameTests(EasyTests):
             d.reject()
             d.deleteLater()
 
+    def test_multi_search_moved_file_keeps_other_results_usable(self):
+        from advanced_search import AdvancedSearch
+        moved = self.make("first.pdf",pages=1,text="Orchid invoice")
+        stable = self.make("second.pdf",pages=2,text="Orchid summary")
+        def choose(d):
+            d.set_files([moved,stable])
+            d.query.setText("Orchid")
+            self.wait_search(d)
+            self.assertEqual(d.results.count(),3)
+            moved.rename(self.root/"relocated.pdf")
+            d.results.setCurrentRow(0)
+            d.open_result()
+            self.assertFalse(d.result())
+            self.assertIn("no longer available",d.status.text())
+            self.assertFalse(self.w.sessions)
+            d.results.setCurrentRow(2)
+            d.open_result()
+            return d.result()
+        with patch.object(AdvancedSearch,"exec",choose):
+            self.w.advanced_search()
+        self.assertEqual(len(self.w.sessions),1)
+        self.assertEqual(self.w.path,stable.resolve())
+        self.assertEqual(self.w.doc.index,1)
+        self.assertFalse(self.w.doc.dirty)
+
     def test_find_field(self):
         self.open(pages=2)
         self.assertTrue(self.w.search_box.isVisible())
