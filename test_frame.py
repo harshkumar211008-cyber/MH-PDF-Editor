@@ -438,6 +438,35 @@ class FrameTests(EasyTests):
             d.reject()
             d.deleteLater()
 
+    def test_multi_search_global_limit_and_narrowing(self):
+        from advanced_search import AdvancedSearch
+        paths = [self.root/"first.pdf", self.root/"second.pdf"]
+        for i,path in enumerate(paths):
+            with pdf.open() as doc:
+                doc.new_page()
+                doc.set_toc([[1, f"Record {i}-{n:04d}", 1] for n in range(1001)])
+                doc.save(path)
+        d = AdvancedSearch(self.w,"Record")
+        try:
+            d.set_files(paths)
+            self.wait_search(d)
+            self.assertEqual(d.results.count(),2000)
+            self.assertIn("first 2000",d.status.text())
+            self.assertIn("Record 0-1000",d.results.item(1000).text())
+            self.assertIn("Record 1-0998",d.results.item(1999).text())
+            self.assertIsNone(d.owned)
+            self.assertFalse(d.stop_button.isEnabled())
+            d.query.setText("Record 1-1000")
+            self.wait_search(d)
+            self.assertEqual(d.results.count(),1)
+            self.assertFalse(d.issues)
+            d.open_result()
+            self.assertEqual(d.target_path,paths[1].absolute())
+            self.assertEqual(d.target,(0,None))
+        finally:
+            d.reject()
+            d.deleteLater()
+
     def test_find_field(self):
         self.open(pages=2)
         self.assertTrue(self.w.search_box.isVisible())
