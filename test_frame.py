@@ -381,6 +381,33 @@ class FrameTests(EasyTests):
         self.assertEqual(handled,["Choose PDFs to start a search."])
         self.assertEqual(self.w.path,path.resolve())
 
+    def test_multi_search_unlocked_tab_and_closed_protected_file(self):
+        from advanced_search import AdvancedSearch
+        paths = [self.root/"opened.pdf", self.root/"closed.pdf"]
+        for path in paths:
+            with pdf.open() as doc:
+                doc.new_page().insert_text((60,90),"Orchid "+path.stem)
+                doc.save(path,encryption=pdf.PDF_ENCRYPT_AES_256,user_pw="sample",owner_pw="owner")
+        originals = [path.read_bytes() for path in paths]
+        with patch("main.QInputDialog.getText",return_value=("sample",True)) as prompt:
+            self.assertTrue(self.w.open_path(paths[0]))
+            prompt.assert_called_once()
+            d = AdvancedSearch(self.w,"Orchid")
+            try:
+                d.set_files(paths[::-1])
+                self.wait_search(d)
+                self.assertEqual(d.results.count(),1)
+                self.assertIn("Orchid opened",d.results.item(0).text())
+                self.assertEqual(len(d.issues),1)
+                self.assertIn("closed.pdf",d.issues[0])
+                prompt.assert_called_once()
+            finally:
+                d.reject()
+                d.deleteLater()
+        self.assertFalse(self.w.doc.pdf.is_closed)
+        self.assertFalse(self.w.doc.dirty)
+        self.assertEqual([p.read_bytes() for p in paths],originals)
+
     def test_find_field(self):
         self.open(pages=2)
         self.assertTrue(self.w.search_box.isVisible())
