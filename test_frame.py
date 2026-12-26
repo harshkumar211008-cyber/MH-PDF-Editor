@@ -525,6 +525,35 @@ class FrameTests(EasyTests):
         self.assertEqual(self.w.doc.index,1)
         self.assertFalse(self.w.doc.dirty)
 
+    def test_multi_search_respects_unsaved_redaction_undo_and_redo(self):
+        from advanced_search import AdvancedSearch
+        current = self.open("draft.pdf", pages=1, text="Orchid confidential")
+        other = self.make("second.pdf", pages=1, text="Orchid public")
+        before = current.read_bytes()
+        def matches():
+            d = AdvancedSearch(self.w, "Orchid")
+            try:
+                d.set_files([current, other])
+                self.wait_search(d)
+                self.assertFalse(d.issues)
+                return [d.results.item(i).text() for i in range(d.results.count())]
+            finally:
+                d.reject()
+                d.deleteLater()
+        with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes):
+            self.w.extra_area("Redact", pdf.Rect(45,75,340,108), None, 1)
+        self.assertTrue(self.w.doc.dirty)
+        remaining, = matches()
+        self.assertIn("Orchid public", remaining)
+        self.w.undo.click()
+        restored, unchanged = matches()
+        self.assertIn("Orchid confidential", restored)
+        self.assertEqual(unchanged, remaining)
+        self.w.redo.click()
+        self.assertEqual(matches(), [remaining])
+        self.assertTrue(self.w.doc.dirty)
+        self.assertEqual(current.read_bytes(), before)
+
     def test_find_field(self):
         self.open(pages=2)
         self.assertTrue(self.w.search_box.isVisible())
