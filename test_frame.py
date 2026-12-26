@@ -467,6 +467,39 @@ class FrameTests(EasyTests):
             d.reject()
             d.deleteLater()
 
+    def test_multi_search_recovers_from_page_extraction_error(self):
+        from advanced_search import AdvancedSearch, sources
+        first = self.make("partial.pdf", pages=3, text="Orchid shipment")
+        second = self.make("later.pdf", pages=1, text="Orchid receipt")
+
+        def read_page(page, selected, bookmarks):
+            if page.number == 1:
+                raise RuntimeError("Simulated text extraction failure")
+            yield from sources(page, selected, bookmarks)
+
+        d = AdvancedSearch(self.w, "Orchid")
+        try:
+            with patch("advanced_search.sources", read_page):
+                d.set_files([first, second])
+                self.wait_search(d)
+            self.assertEqual(len(d.issues), 1)
+            self.assertIn("partial.pdf", d.issues[0])
+            self.assertIn("Page 2", d.issues[0])
+            self.assertIn("Simulated text extraction failure", d.issues[0])
+            self.assertFalse(d.issue_button.isHidden())
+            self.assertEqual(d.results.count(), 3)
+            for i, expected in enumerate(("Orchid shipment 1", "Orchid shipment 3", "Orchid receipt 1")):
+                self.assertIn(expected, d.results.item(i).text())
+            self.assertIsNone(d.owned)
+            d.query.setText("shipment")
+            self.wait_search(d)
+            self.assertFalse(d.issues)
+            self.assertEqual(d.results.count(), 3)
+            self.assertIn("Orchid shipment 2", d.results.item(1).text())
+        finally:
+            d.reject()
+            d.deleteLater()
+
     def test_find_field(self):
         self.open(pages=2)
         self.assertTrue(self.w.search_box.isVisible())
