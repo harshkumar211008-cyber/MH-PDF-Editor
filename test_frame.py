@@ -408,6 +408,36 @@ class FrameTests(EasyTests):
         self.assertFalse(self.w.doc.dirty)
         self.assertEqual([p.read_bytes() for p in paths],originals)
 
+    def test_multi_search_reselect_during_scan(self):
+        from advanced_search import AdvancedSearch
+        first = self.make("previous.pdf",pages=8,text="Orchid previous")
+        last = self.make("new.pdf",pages=1,text="Orchid replacement")
+        d = AdvancedSearch(self.w,"Orchid")
+        try:
+            d.set_files([self.root/"missing.pdf",first])
+            # Advance past the missing file and exactly one page before reselecting.
+            for _ in range(2):
+                d.timer.stop()
+                d.step()
+            self.assertTrue(d.timer.isActive())
+            self.assertEqual(len(d.issues),1)
+            self.assertEqual(d.results.count(),1)
+            previous = d.owned
+            d.set_files([last])
+            self.assertTrue(previous.is_closed)
+            self.assertEqual(d.issues,[])
+            self.assertTrue(d.issue_button.isHidden())
+            self.assertFalse(d.open_button.isEnabled())
+            self.assertEqual(d.results.count(),0)
+            self.wait_search(d)
+            self.assertEqual(d.results.count(),1)
+            self.assertIn("Orchid replacement",d.results.item(0).text())
+            d.open_result()
+            self.assertEqual(d.target_path,last.absolute())
+        finally:
+            d.reject()
+            d.deleteLater()
+
     def test_find_field(self):
         self.open(pages=2)
         self.assertTrue(self.w.search_box.isVisible())
