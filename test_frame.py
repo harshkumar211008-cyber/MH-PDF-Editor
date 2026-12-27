@@ -641,6 +641,40 @@ class FrameTests(EasyTests):
         self.assertEqual(self.w.path,match.resolve())
         self.assertFalse(self.w.doc.dirty)
 
+    def test_multi_search_save_as_keeps_original_and_draft_distinct(self):
+        from advanced_search import AdvancedSearch
+        source = self.open("source.pdf", pages=1, text="Original")
+        before = source.read_bytes()
+        copy = self.root/"copy.pdf"
+        self.assertTrue(self.w.change(lambda: self.w.doc.page.insert_text((55,200),"SavedMarker")))
+        with patch.object(self.w,"destination",return_value=str(copy)):
+            self.assertTrue(self.w.save_as())
+        saved = copy.read_bytes()
+        self.assertTrue(self.w.change(lambda: self.w.doc.page.insert_text((55,300),"DraftMarker")))
+        def choose(d):
+            d.set_files([source,copy])
+            d.query.setText("Marker")
+            self.wait_search(d)
+            self.assertEqual(d.results.count(),2)
+            for i in range(2):
+                self.assertIn("copy.pdf",d.results.item(i).text())
+            d.query.setText("Original")
+            self.wait_search(d)
+            self.assertEqual(d.results.count(),2)
+            d.results.setCurrentRow(0)
+            d.open_result()
+            return d.result()
+        with patch.object(AdvancedSearch,"exec",choose):
+            self.w.advanced_search()
+        self.assertEqual(self.w.path,source.resolve())
+        self.assertNotIn("Marker",self.w.doc.page.get_text())
+        self.assertEqual(len(self.w.sessions),2)
+        self.w.files.setCurrentIndex(0)
+        self.assertEqual(self.w.path,copy.resolve())
+        self.assertTrue(self.w.doc.dirty)
+        self.assertIn("DraftMarker",self.w.doc.page.get_text())
+        self.assertEqual((source.read_bytes(),copy.read_bytes()),(before,saved))
+
     def test_find_field(self):
         self.open(pages=2)
         self.assertTrue(self.w.search_box.isVisible())
