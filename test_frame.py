@@ -582,6 +582,37 @@ class FrameTests(EasyTests):
         self.assertEqual(self.w.doc.index,1)
         self.assertFalse(self.w.doc.dirty)
 
+    def test_multi_search_display_boxes_after_crop_and_rotation(self):
+        from advanced_search import AdvancedSearch
+        paths, expected = [], []
+        for turn in (0,90,180,270):
+            path = self.root/f"turn-{turn}.pdf"
+            with pdf.open() as doc:
+                page = doc.new_page(width=520,height=720)
+                page.insert_text((110,190),"Orchid",fontsize=16)
+                original, = page.search_for("Orchid")
+                page.set_cropbox(pdf.Rect(40,70,480,590))
+                page.set_rotation(turn)
+                expected.append((original+(-40,-70,-40,-70))*page.rotation_matrix)
+                doc.save(path)
+            paths.append(path)
+        d = AdvancedSearch(self.w,"Orchid")
+        try:
+            d.set_files(paths)
+            self.wait_search(d)
+            self.assertFalse(d.issues)
+            self.assertEqual(d.results.count(),4)
+            for i,rect in enumerate(expected):
+                item = d.results.item(i)
+                number, box = item.data(Qt.ItemDataRole.UserRole)
+                self.assertEqual(number,0)
+                self.assertIn(paths[i].name,item.text())
+                for actual,wanted in zip(box,rect):
+                    self.assertAlmostEqual(actual,wanted,delta=0.1)
+        finally:
+            d.reject()
+            d.deleteLater()
+
     def test_find_field(self):
         self.open(pages=2)
         self.assertTrue(self.w.search_box.isVisible())
