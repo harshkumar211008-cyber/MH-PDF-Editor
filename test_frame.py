@@ -613,6 +613,34 @@ class FrameTests(EasyTests):
             d.reject()
             d.deleteLater()
 
+    def test_multi_search_literal_codes_in_unicode_paths(self):
+        from advanced_search import AdvancedSearch
+        folder = self.root/"नमूना & QA"
+        folder.mkdir()
+        match = self.make("नमूना & QA/रसीद [01].pdf", pages=1, text="Invoice AB+12.30")
+        decoy = self.make("other.pdf", pages=1, text="Invoice ABB12X30")
+        def choose(d):
+            d.set_files([decoy,match])
+            d.options["Whole words"].setChecked(True)
+            d.query.setText("invoice   AB+12.30")
+            self.wait_search(d)
+            self.assertFalse(d.issues)
+            self.assertEqual(d.results.count(),1)
+            self.assertIn(match.name,d.results.item(0).text())
+            self.assertIn("&amp;",d.results.item(0).toolTip())
+            d.options["Match case"].setChecked(True)
+            self.wait_search(d)
+            self.assertEqual(d.results.count(),0)
+            d.query.setText("Invoice AB+12.30")
+            self.wait_search(d)
+            self.assertEqual(d.results.count(),1)
+            d.open_result()
+            return d.result()
+        with patch.object(AdvancedSearch,"exec",choose):
+            self.w.advanced_search()
+        self.assertEqual(self.w.path,match.resolve())
+        self.assertFalse(self.w.doc.dirty)
+
     def test_find_field(self):
         self.open(pages=2)
         self.assertTrue(self.w.search_box.isVisible())
