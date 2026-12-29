@@ -311,6 +311,35 @@ class EasyTests(unittest.TestCase):
             self.assertEqual(saved[0].rotation, 90)
         self.assertEqual(path.read_bytes(), replacement)
 
+    def test_save_as_replace_denied_preserves_both_files_and_draft(self):
+        import os
+        original = self.open("source.pdf",pages=1)
+        target = self.make("existing.pdf",pages=2,text="Keep this version")
+        before = original.read_bytes(),target.read_bytes()
+        self.w.rotate()
+        with patch.object(self.w,"destination",return_value=str(target)), \
+                patch.object(self.w,"error") as error, patch("document.os",wraps=os) as filesystem:
+            filesystem.replace.side_effect = PermissionError("Destination in use")
+            self.assertFalse(self.w.save_as())
+            filesystem.replace.assert_called_once()
+            temp, destination = filesystem.replace.call_args.args
+            self.assertEqual(destination,target)
+            self.assertFalse(temp.exists())
+            self.assertIn(target.name,str(error.call_args.args[0]))
+        self.assertEqual((original.read_bytes(),target.read_bytes()),before)
+        self.assertEqual(self.w.path,original.resolve())
+        self.assertTrue(self.w.doc.dirty)
+        self.assertEqual(self.w.doc.page.rotation,90)
+        self.w.undo.click()
+        self.assertEqual(self.w.doc.page.rotation,0)
+        self.w.redo.click()
+        retry = self.root/"retry.pdf"
+        with patch.object(self.w,"destination",return_value=str(retry)):
+            self.assertTrue(self.w.save_as())
+        with pdf.open(retry) as saved:
+            self.assertEqual(saved[0].rotation,90)
+        self.assertEqual((original.read_bytes(),target.read_bytes()),before)
+
     def test_tabs_keep_documents_separate(self):
         first = self.open("one.pdf", text="First file")
         second = self.open("two.pdf", text="Second file")
