@@ -2,3 +2,5 @@
 psutil==7.2.2
 pypdfium2==5.16.0
 pyflakes==4.1.0
+# Secondary decoder on Windows runners without HEIF codecs.
+pillow-heif==1.1.1

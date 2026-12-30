@@ -69,7 +69,20 @@ def read_heic(path):
         del room, data
         return image
     except OSError as exc:
-        raise ValueError(NEEDED) from exc
+        # Windows Server may not include the HEIF image extension.
+        try:
+            import pillow_heif
+        except ImportError:
+            raise ValueError(NEEDED) from exc
+        try:
+            picture = pillow_heif.open_heif(str(path))
+            width, height = picture.size
+            if not 0 < width*height <= MOST:
+                raise ValueError("This photo is too large.")
+            mode = {"RGB": QImage.Format.Format_RGB888, "RGBA": QImage.Format.Format_RGBA8888}
+            return QImage(picture.data, width, height, picture.stride, mode[picture.mode]).copy()
+        except (KeyError, OSError, ValueError, RuntimeError) as error:
+            raise ValueError(NEEDED) from error
     finally:
         for item in reversed(made):
             if item:
