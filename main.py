@@ -11,8 +11,7 @@ import uuid
 
 import pymupdf as pdf
 from PySide6.QtCore import Qt,QPoint,QTimer,QEvent,QEventLoop,QSignalBlocker,QUrl
-from PySide6.QtGui import QIcon,QKeySequence,QShortcut,QPixmap,QPainter,QColor,QDesktopServices
-from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtGui import QIcon,QKeySequence,QShortcut,QPixmap,QColor,QDesktopServices
 from PySide6.QtWidgets import (QApplication,QMainWindow,QWidget,QFrame,QLabel,QListWidget,
     QListWidgetItem,QFileDialog,QScrollArea,QStackedWidget,QMessageBox,QInputDialog,
     QMenu,QSpinBox,QSizePolicy,QAbstractItemView,QDialog,QLineEdit,QProgressDialog,QTabBar,QPushButton)
@@ -36,6 +35,7 @@ import protection
 import theme
 
 APP = "MH PDF Editor"
+MOBILE_URL = "https://harshkumar211008-cyber.github.io/MH-PDF-Editor/"
 VERSION = "6.32.0"
 PDFS = "PDF documents (*.pdf)"
 IMAGES = "Images (*.jpg *.jpeg *.png *.bmp *.webp *.tiff *.tif *.heic *.heif)"
@@ -224,20 +224,11 @@ class Window(Studio,QMainWindow):
     def header(self):
         head = bar(60)
         row = hbox(head,(20,0,16,0),8)
-        def logo_part(name, width, description):
-            item = QLabel()
-            part = QPixmap(width*3,32*3)
-            part.fill(Qt.GlobalColor.transparent)
-            painter = QPainter(part)
-            QSvgRenderer(str(ASSETS/f"{name}-{'dark' if theme.mode=='dark' else 'light'}.svg")).render(painter)
-            painter.end()
-            part.setDevicePixelRatio(3)
-            item.setPixmap(part)
-            item.setAccessibleName(description)
-            return item
-        shape = QSvgRenderer(str(ASSETS/"wordmark-light.svg")).defaultSize()
-        row.addWidget(logo_part("logo",round(32*206/266),"MH PDF Editor"))
-        self.brand = logo_part("wordmark",round(32*shape.width()/shape.height()),"PDF Editor")
+        self.logo = QLabel()
+        self.logo.setPixmap(QPixmap(str(ASSETS/"symbol.bmp")).scaledToHeight(41,Qt.TransformationMode.SmoothTransformation))
+        self.logo.setAccessibleName(APP)
+        row.addWidget(self.logo)
+        self.brand = label(APP,16,INK,700)
         row.addWidget(self.brand)
         row.addSpacing(6)
         row.addWidget(rule(True))
@@ -2232,6 +2223,34 @@ class Window(Studio,QMainWindow):
                 if box.clickedButton() is not together:
                     return
             self.combine(paths,replace=True,review=all(Path(p).suffix.casefold()==".pdf" for p in paths))
+
+    def mobile_app(self):
+        import codes
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Mobile app · MH PDF Editor")
+        layout = vbox(dialog,(24,18,24,18),10)
+        layout.addWidget(label("Get MH PDF Editor on your phone",19,INK,600))
+        layout.addWidget(label("Scan with your phone camera to open the installable web app.",13,MUTED))
+        dialog.qr_bytes = codes.picture(MOBILE_URL)
+        qr = QLabel()
+        pix = QPixmap()
+        pix.loadFromData(dialog.qr_bytes)
+        qr.setPixmap(pix.scaledToWidth(280,Qt.TransformationMode.FastTransformation))
+        qr.setAlignment(CENTER)
+        qr.setAccessibleName("Mobile app QR code")
+        layout.addWidget(qr)
+        layout.addWidget(label("Android  ·  Chrome menu → Install app or Add to Home screen",13))
+        layout.addWidget(label("iPhone  ·  Safari → Share → Add to Home Screen",13))
+        layout.addWidget(label("Wait for Offline ready before disconnecting.",13,MUTED))
+        row = hbox(gap=8)
+        row.addWidget(button("Copy link","Copy",lambda:QApplication.clipboard().setText(MOBILE_URL)))
+        row.addStretch()
+        row.addWidget(button("Done","Check",dialog.accept,style="primary"))
+        layout.addLayout(row)
+        try:
+            dialog.exec()
+        finally:
+            dialog.deleteLater()
 
     def help(self):
         from PySide6.QtWidgets import QTextBrowser

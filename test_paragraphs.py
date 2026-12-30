@@ -234,6 +234,20 @@ class WindowTests(EasyTests):
         joined = "".join(self.w.doc.pdf[0].get_text().split())
         self.assertIn("abcdefghij"*12, joined)
 
+    def test_mobile_install_code(self):
+        import codes
+        from main import MOBILE_URL
+        from PySide6.QtWidgets import QDialog
+        def inspect(dialog):
+            self.assertIn("Mobile",dialog.windowTitle())
+            data = dialog.qr_bytes
+            self.assertEqual(codes.read_picture(pdf.Pixmap(data))[0][0],MOBILE_URL)
+            self.assertEqual(MOBILE_URL,"https://harshkumar211008-cyber.github.io/MH-PDF-Editor/")
+            return 0
+        with patch.object(QDialog,"exec",inspect):
+            self.w.mobile_app()
+        self.assertIn("MH PDF Editor",self.w.brand.text())
+
     def test_one_line_mode_and_bold(self):
         self.story()
         self.w.select("Edit")
