@@ -21,6 +21,19 @@ function Invoke-Passage($Part, $Voice) {
     try {
         $cues = @($stream.TimedMetadataTracks | ForEach-Object { $_.Cues } | Sort-Object StartTime)
         if (-not $cues.Count -and $Part.Text -match '\p{L}') { throw 'No word timings' }
+        # Headless machines have no playback device. Pace muted events by the
+        # real speech stream's word boundaries, without opening an audio sink.
+        if ($env:MH_SILENT -eq '1') {
+            $watch.Restart()
+            foreach ($cue in $cues) {
+                while ($watch.Elapsed -lt $cue.StartTime) {
+                    if (Test-Stopped) { return }
+                    Start-Sleep -Milliseconds 10
+                }
+                [Console]::Out.WriteLine("at " + ($Part.Offset + $cue.StartPositionInInput))
+            }
+            return
+        }
         $source = [Windows.Media.Core.MediaSource,Windows.Media.Core,ContentType=WindowsRuntime]::CreateFromStream($stream,$stream.ContentType)
         $player.Source = $source
         $session = $player.PlaybackSession
@@ -43,8 +56,10 @@ function Invoke-Passage($Part, $Voice) {
             Start-Sleep -Milliseconds 20
         }
     } finally {
-        $player.Pause()
-        $player.Source = $null
+        if ($player) {
+            $player.Pause()
+            $player.Source = $null
+        }
         if ($source) { $source.Dispose() }
         $stream.Dispose()
     }
@@ -62,8 +77,9 @@ try {
     $synth = [Windows.Media.SpeechSynthesis.SpeechSynthesizer]::new()
     $synth.Options.IncludeWordBoundaryMetadata = $true
     $synth.Options.SpeakingRate = [Math]::Pow(1.12,$Rate)
-    $player = [Windows.Media.Playback.MediaPlayer,Windows.Media.Playback,ContentType=WindowsRuntime]::new()
-    $player.IsMuted = $env:MH_SILENT -eq '1'
+    if ($env:MH_SILENT -ne '1') {
+        $player = [Windows.Media.Playback.MediaPlayer,Windows.Media.Playback,ContentType=WindowsRuntime]::new()
+    }
     $asTask=[System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.IsGenericMethod -and $_.GetParameters().Count -eq 1 -and $_.GetGenericArguments().Count -eq 1 } | Select-Object -First 1
     $type=[Windows.Media.SpeechSynthesis.SpeechSynthesisStream,Windows.Media.SpeechSynthesis,ContentType=WindowsRuntime]
     [Console]::Out.WriteLine("voice " + $hindi.Language)
