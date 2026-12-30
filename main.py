@@ -2049,7 +2049,7 @@ class Window(Studio,QMainWindow):
         except Exception as exc:
             self.error(exc)
             return False
-        self.path = path
+        self.path = path.resolve()
         session.signature_stale = False
         session.stamp = session.file_stamp()
         session.backed_up = True

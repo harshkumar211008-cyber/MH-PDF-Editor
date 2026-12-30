@@ -45,7 +45,7 @@ class AdvancedSearch(QDialog):
     def __init__(self, window, query=""):
         super().__init__(window)
         self.current_doc = window.doc.pdf if window.doc else None
-        self.open_docs = {s.path:s.doc.pdf for s in window.sessions if s.path.is_absolute()}
+        self.open_docs = {s.path.resolve():s.doc.pdf for s in window.sessions if s.path.is_absolute()}
         self.owned = None
         self.target_path = None
         self.setWindowTitle("Advanced search")
@@ -164,7 +164,7 @@ class AdvancedSearch(QDialog):
     def start_file(self):
         self.path = self.paths[self.file_index] if self.paths else None
         self.file_stamp = None
-        self.doc = self.open_docs.get(self.path) if self.path else self.current_doc
+        self.doc = self.open_docs.get(self.path.resolve()) if self.path else self.current_doc
         if self.doc is None:
             if self.path.suffix.lower() != ".pdf" or not self.path.is_file():
                 self.issue("Missing or not a PDF")
