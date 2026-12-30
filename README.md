@@ -1,8 +1,8 @@
-# MH PDF Editor 6.31
+# MH PDF Editor 6.32
 
 Edit, sign, stamp, fill, combine, convert and protect PDFs on your own computer. No account or internet is needed.
 
-Start it with `MH PDF Editor.exe` in `Versions\6.31.0`. Keep that folder together: the program needs the files beside it.
+Start it with `MH PDF Editor.exe` in `Versions\6.32.0`. Keep that folder together: the program needs the files beside it.
 
 ## The window
 
@@ -61,7 +61,7 @@ Start it with `MH PDF Editor.exe` in `Versions\6.31.0`. Keep that folder togethe
 | Trust a signer you know | **Details > Trust this signer**. Compare the fingerprint with the signer first |
 | See what changed between two files | **Pages > Compare** checks text, colors, layout and links. It uses thumbnails to match scans and distinguish pages with identical text but different graphics. Purple outlines mark changed links. Blue outlines mark added, removed or edited sticky notes. Review **Link changes** and **Sticky note changes** before sharing because the report includes addresses and old and new note text. Small visual differences or nearly identical scans can still require manual review. |
 | Use a photo of a stamp | **Stamp > Use a photo of a stamp**. Only the stamp is taken. Drag a box if the wrong part was found |
-| Replace the open PDF | Drop another file on the page list. Drop it anywhere else to open a new tab |
+| Replace the open PDF | Drop a file on the red Replace area. The green Merge area lets you choose which pages to keep in a new tab |
 | Add a header or footer | **Pages > Header and footer**. Put text, page numbers, the date or the file name left, center or right. Choose it again to change or remove them |
 | Save a copy for long-term storage | **Convert > Archive copy** makes a PDF/A-2b file. Your open PDF does not change |
 | Turn phone photos into clean pages | **Scan photos** on the home screen or under **Pages**. The app finds the paper, straightens it and removes shadows. Drag the green dots if needed |

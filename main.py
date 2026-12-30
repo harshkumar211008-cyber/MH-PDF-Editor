@@ -36,7 +36,7 @@ import protection
 import theme
 
 APP = "MH PDF Editor"
-VERSION = "6.31.0"
+VERSION = "6.32.0"
 PDFS = "PDF documents (*.pdf)"
 IMAGES = "Images (*.jpg *.jpeg *.png *.bmp *.webp *.tiff *.tif *.heic *.heif)"
 IMAGE_EXTENSIONS = {".jpg",".jpeg",".png",".bmp",".webp",".tiff",".tif",".heic",".heif",".hif"}
@@ -171,6 +171,12 @@ class Window(Studio,QMainWindow):
         self.replace_hint.setWordWrap(True)
         self.replace_hint.setStyleSheet("background:rgba(198,40,40,225);color:white;border:2px dashed #f5cccc;border-radius:10px;font-size:15px;font-weight:600")
         self.replace_hint.hide()
+        self.merge_hint = label("Drop to merge\nChoose pages",15,"#ffffff",600,True)
+        self.merge_hint.setParent(self.side)
+        self.merge_hint.setAlignment(CENTER)
+        self.merge_hint.setWordWrap(True)
+        self.merge_hint.setStyleSheet("background:#116552;color:white;border:2px dashed #a8efcf;border-radius:10px")
+        self.merge_hint.hide()
         self.area = QScrollArea()
         self.area.setStyleSheet(f"QScrollArea {{background:{theme.color('#e6e6e6')};}}")
         self.area.setAlignment(CENTER)
@@ -1870,7 +1876,7 @@ class Window(Studio,QMainWindow):
     def merge(self):
         paths = QFileDialog.getOpenFileNames(self,"Select files to combine","",FILTER)[0]
         if paths:
-            self.combine(paths)
+            self.combine(paths,review=True)
 
     def convert(self):
         paths = QFileDialog.getOpenFileNames(self,"Select files to turn into PDF pages","",FILTER)[0]
@@ -1879,11 +1885,16 @@ class Window(Studio,QMainWindow):
         elif paths:
             self.combine(paths)
 
-    def combine(self,paths,images=False,replace=False):
+    def combine(self,paths,images=False,replace=False,review=False):
         result = pdf.open()
         private = False
+        labels = []
         try:
+            if review and self.doc and not replace:
+                result.insert_pdf(self.doc.pdf)
+                labels.extend((self.path.name,i+1) for i in range(len(result)))
             for path in paths:
+                offset = len(result)
                 if images or Path(path).suffix.casefold() in IMAGE_EXTENSIONS:
                     for frame in image_pages(path):
                         add_image_page(result,frame)
@@ -1895,6 +1906,8 @@ class Window(Studio,QMainWindow):
                     private |= bool(password)
                     with source:
                         result.insert_pdf(source)
+                if review:
+                    labels.extend((Path(path).name,i+1) for i in range(len(result)-offset))
         except Exception as exc:
             result.close()
             self.error(exc)
@@ -1913,6 +1926,25 @@ class Window(Studio,QMainWindow):
                 if not combined_password:
                     result.close()
                     return
+        if review:
+            from merge_review import MergeReview
+            dialog = MergeReview(self,result,labels)
+            try:
+                if not dialog.exec() or not dialog.selected():
+                    result.close()
+                    return
+                selected = dialog.selected()
+                if len(selected)!=len(result):
+                    result.select(selected)
+                self.start(result,self.free_name("Merged"),True,combined_password)
+            except Exception as exc:
+                if not self.doc or self.doc.pdf is not result:
+                    result.close()
+                self.error(exc)
+            finally:
+                dialog.timer.stop()
+                dialog.deleteLater()
+            return
         if self.doc and not replace:
             def insert():
                 self.doc.index += 1
@@ -2121,19 +2153,27 @@ class Window(Studio,QMainWindow):
             self.home.hero.update()
 
     def over_side(self,e):
-        """Is one file being dragged over the page list of an open PDF?"""
-        return bool(self.current and self.side.isVisible() and len(e.mimeData().urls())==1
+        """Files dragged over the sidebar can be combined with the open PDF."""
+        return bool(self.current and self.side.isVisible() and e.mimeData().urls()
                     and self.side.rect().contains(self.side.mapFrom(self,e.position().toPoint())))
 
     def dragMoveEvent(self,e):
-        self.show_replace_hint(self.over_side(e))
+        self.show_replace_hint(self.over_side(e),len(e.mimeData().urls())>1)
         e.acceptProposedAction()
 
-    def show_replace_hint(self,shown):
+    def show_replace_hint(self,shown,multiple=False):
+        self.merge_hint.setVisible(shown)
+        if shown:
+            rect = self.side.rect().adjusted(6,6,-6,-6)
+            if not multiple:
+                rect.setBottom(self.side.height()*45//100-4)
+            self.merge_hint.setGeometry(rect)
+            self.merge_hint.raise_()
+        shown = shown and not multiple
         if shown:
             name = self.path.name
             self.replace_hint.setText("Drop to replace\n"+(name if len(name)<24 else name[:21]+"…"))
-            self.replace_hint.setGeometry(self.side.rect().adjusted(6,6,-6,-6))
+            self.replace_hint.setGeometry(self.side.rect().adjusted(6,self.side.height()*45//100+4,-6,-6))
             self.replace_hint.raise_()
         self.replace_hint.setVisible(shown)
 
@@ -2169,7 +2209,9 @@ class Window(Studio,QMainWindow):
         self.dragLeaveEvent(e)
         paths = [u.toLocalFile() for u in e.mimeData().urls()]
         e.acceptProposedAction()
-        if replace:
+        if replace and (len(paths)>1 or self.side.mapFrom(self,e.position().toPoint()).y()<self.side.height()*45//100):
+            self.combine(paths,review=True)
+        elif replace:
             self.replace_document(paths[0])
         elif len(paths)==1:
             self.open_path(paths[0])
@@ -2189,7 +2231,7 @@ class Window(Studio,QMainWindow):
                     return
                 if box.clickedButton() is not together:
                     return
-            self.combine(paths,replace=True)
+            self.combine(paths,replace=True,review=all(Path(p).suffix.casefold()==".pdf" for p in paths))
 
     def help(self):
         from PySide6.QtWidgets import QTextBrowser
@@ -2203,7 +2245,7 @@ class Window(Studio,QMainWindow):
         browser.setOpenExternalLinks(False)
         browser.setStyleSheet("border:0;background:transparent")
         browser.setHtml(f"""<h3>MH PDF Editor &nbsp; {VERSION}</h3>
-        <p>Open a PDF with <b>Ctrl+O</b> or drop it on the window. Each file opens in its own tab. Drop it on the page list to replace the open PDF.
+        <p>Open a PDF with <b>Ctrl+O</b> or drop it on the window. Each file opens in its own tab. Drop it on the green Merge area of the page list to choose pages in a new tab, or use the red area to replace the open PDF.
         Press <b>Ctrl+K</b> to find any tool by name.</p>
         <h4>Change text</h4>
         <p>Double-click words, or choose <b>Edit text</b> and click them, then type on the page. The original font, size and color are kept when the font

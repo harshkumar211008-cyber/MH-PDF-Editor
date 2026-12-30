@@ -168,6 +168,48 @@ class WindowTests(EasyTests):
         self.w.dropEvent(QDropEvent(spot, *args))
         self.assertFalse(self.w.replace_hint.isVisible())
 
+    def test_drop_merge_select_pages_and_cancel(self):
+        from merge_review import MergeReview
+        first = self.open("base.pdf",pages=2,text="Base")
+        second = self.make("extra.pdf",pages=2,text="Extra")
+        original = [p.read_bytes() for p in (first,second)]
+        data = QMimeData()
+        data.setUrls([QUrl.fromLocalFile(str(second))])
+        area = self.w.side
+        spot = QPointF(area.mapTo(self.w,QPoint(area.width()//2,area.height()//5)))
+        args = Qt.DropAction.CopyAction,data,Qt.MouseButton.LeftButton,Qt.KeyboardModifier.NoModifier
+        def drop():
+            self.w.dragMoveEvent(QDragMoveEvent(spot.toPoint(),*args))
+            self.assertTrue(self.w.merge_hint.isVisible())
+            self.w.dropEvent(QDropEvent(spot,*args))
+            self.assertFalse(self.w.merge_hint.isVisible())
+        with patch.object(MergeReview,"exec",return_value=0):
+            drop()
+        self.assertEqual(len(self.w.sessions),1)
+        self.assertFalse(self.w.doc.dirty)
+        def choose(d):
+            self.assertEqual(d.grid.count(),4)
+            d.toggle(False)
+            self.assertFalse(d.apply_button.isEnabled())
+            for n in [1,2]:
+                d.grid.item(n).setCheckState(Qt.CheckState.Checked)
+            self.assertTrue(d.apply_button.isEnabled())
+            d.thumbnail()
+            self.assertFalse(d.grid.item(0).icon().isNull())
+            return 1
+        with patch.object(MergeReview,"exec",choose):
+            drop()
+        self.assertEqual(len(self.w.sessions),2)
+        self.assertEqual(len(self.w.doc.pdf),2)
+        target=self.root/"merged-copy.pdf"
+        with patch.object(self.w,"destination",return_value=str(target)):
+            self.assertTrue(self.w.save_as())
+        import pymupdf as pdf
+        with pdf.open(target) as saved:
+            self.assertIn("Base 2",saved[0].get_text())
+            self.assertIn("Extra 1",saved[1].get_text())
+        self.assertEqual([p.read_bytes() for p in (first,second)],original)
+
     def test_drop_on_the_page_list_replaces_the_pdf(self):
         first = self.open("first.pdf")
         self.open("other.pdf")
