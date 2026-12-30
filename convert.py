@@ -252,11 +252,44 @@ def safe_page(path, work):
 
 def web_pdf(page, target, work, tick):
     """Print a local web page to a PDF with Microsoft Edge, without any internet access."""
-    run([edge_path(), "--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions",
+    profile = TemporaryDirectory(dir=work, prefix="edge-")
+    try:
+        return _print_web_pdf(page, target, profile.name, tick)
+    finally:
+        # The Edge worker can retain database handles briefly after printing.
+        deadline = time.monotonic()+8
+        while True:
+            try:
+                profile.cleanup()
+                break
+            except OSError as exc:
+                # Windows may also report a nonempty directory during shutdown.
+                if getattr(exc, "winerror", None) not in (5, 32, 145) or time.monotonic() >= deadline:
+                    raise
+                time.sleep(.1)
+
+
+def _print_web_pdf(page, target, profile, tick):
+    code, _ = run([edge_path(), "--headless=new", "--disable-gpu", "--no-first-run", "--disable-extensions",
          "--proxy-server=http://127.0.0.1:9", "--proxy-bypass-list=<-loopback>",
-         f"--user-data-dir={Path(work)/'edge'}", "--no-pdf-header-footer",
+         f"--user-data-dir={profile}", "--no-pdf-header-footer",
          f"--print-to-pdf={target}", page.as_uri()], tick, 60)
-    return target.exists()
+    # Edge may hand off printing and exit while the worker is still writing.
+    deadline = time.monotonic()+15
+    while True:
+        try:
+            with target.open("rb") as stream:
+                stream.seek(max(0, target.stat().st_size-64))
+                if stream.read().rstrip().endswith(b"%%EOF"):
+                    return True
+        except (FileNotFoundError, PermissionError):
+            if time.monotonic() >= deadline:
+                return False
+        if code or time.monotonic() >= deadline:
+            return False
+        if tick is not None and tick() is False:
+            raise Cancelled()
+        time.sleep(.08)
 
 
 def to_pdf(path, temp, tick=None):

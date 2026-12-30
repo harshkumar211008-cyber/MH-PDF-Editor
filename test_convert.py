@@ -82,6 +82,18 @@ class ConvertTests(unittest.TestCase):
             convert.to_pdf(self.root/"missing.docx", self.root)
 
     @unittest.skipUnless(convert.edge_path(), "Edge is not installed")
+    def test_web_pdf_waits_for_complete_output(self):
+        from unittest.mock import patch
+        target = self.root/"delayed.pdf"
+        with report() as doc:
+            data = doc.tobytes()
+        target.write_bytes(data[:32])
+        def finish(_):
+            target.write_bytes(data)
+        with patch.object(convert,"run",return_value=(0,"")), patch.object(convert.time,"sleep",finish):
+            self.assertTrue(convert.web_pdf(self.root/"page.html",target,self.root,None))
+        self.assertEqual(target.read_bytes(),data)
+
     def test_web_page_without_scripts(self):
         with self.make("a.html", "<h1>Invoice</h1><p id=x>Static</p><script>document.getElementById('x').textContent='Changed'</script>") as doc:
             self.assertIn("Static", doc[0].get_text())
