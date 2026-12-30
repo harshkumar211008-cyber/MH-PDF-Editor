@@ -34,3 +34,16 @@ jobs:
             test_reports/*/summary.json
             test_reports/*/*.log
           retention-days: 7
+
+  mobile-offline:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: npm install --no-save --ignore-scripts playwright-core@1.56.1
+      - run: node mobile-check.cjs
+        env:
+          PLAYWRIGHT_MODULE: playwright-core
+          CHROME_PATH: C:\Program Files\Google\Chrome\Application\chrome.exe

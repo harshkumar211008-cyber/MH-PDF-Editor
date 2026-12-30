@@ -137,3 +137,15 @@ The PDF engine is PyMuPDF / MuPDF (AGPL-3.0). The interface uses PySide6 / Qt. I
 ## Local regression checks
 
 From the source directory run `& .\qa.ps1` in PowerShell. This uses the existing project environment with psutil, Pyflakes and PDFium under the project QA tools, plus the existing Office, Java and veraPDF prerequisites. Reports are under `test_reports`. Run the app with `& '..\.venv\Scripts\python.exe' main.py`.
+
+## [MH PDF Editor for phones](https://harshkumar211008-cyber.github.io/MH-PDF-Editor/)
+
+Open the link in Chrome on Android or Safari on iPhone and add it to your home screen. Open once while connected and wait for **Offline ready**. Files stay on the device. Save a copy before closing. Edits add text labels and ink on top of existing content. A drawn signature is a visual mark. It does not certify a PDF.
+
+Use **Merge PDFs** to select two or more unlocked files and check the pages you want. Digital signatures and interactive forms may not survive combining or editing. **Resize & compress** uses decimal KB and MB. It can make JPEG, WebP, PNG or PDF copies of images and image-only PDFs of up to 60 pages. Other files become ZIP archives. Check output quality and size before using a copy. Files over 50 MB are excluded from mobile compression.
+
+The mobile client in docs includes PDF.js 4.10.38, pdf-lib 1.17.1 and Lucide icons. Licenses are in docs/vendor. To run offline checks, install playwright-core 1.56.1, set PLAYWRIGHT_MODULE to playwright-core and CHROME_PATH to your Chrome executable, then run `node mobile-check.cjs`.
+
+## Automated checks
+
+Pushes and pull requests trigger both mobile checks and the full Windows test runner. Windows checks report skipped groups and upload test logs. Four round trips require licensed desktop Word, Excel and PowerPoint. Run `./qa.ps1` on the configured Windows workstation to include them.

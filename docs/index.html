@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#fffaf7">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>MH PDF Editor</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+<body>
+<main id="home">
+<header><div class="logo"><img src="icon.png" alt=""></div><b>MH PDF Editor</b><button id="help" data-i="CircleHelp" aria-label="Help and installation"></button></header>
+<section class="welcome">
+<svg class="art" viewBox="0 0 320 204" aria-hidden="true">
+<defs>
+<linearGradient id="red" x2="1" y2="1"><stop stop-color="#ff6954"/><stop offset="1" stop-color="#c41625"/></linearGradient>
+<linearGradient id="paperGradient" x2="1" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="#fff5ef"/></linearGradient>
+<filter id="shadow" x="-50%" y="-50%" width="200%" height="210%"><feDropShadow dx="1" dy="8" stdDeviation="8" flood-color="#6e2521" flood-opacity=".18"/></filter>
+</defs>
+<ellipse cx="160" cy="106" rx="126" ry="78" fill="#ffe4de"/>
+<g transform="rotate(-13 155 115)" filter="url(#shadow)"><rect x="87" y="36" width="116" height="142" rx="13" fill="url(#red)"/></g>
+<g transform="rotate(7 162 96)" filter="url(#shadow)">
+<path d="M121 19h73l33 33v103q0 14-14 14h-92q-14 0-14-14V33q0-14 14-14" fill="url(#paperGradient)"/>
+<path d="M194 19v22q0 11 11 11h22" fill="#ffbcac"/>
+<rect x="92" y="48" width="72" height="35" rx="8" fill="url(#red)"/>
+<text x="128" y="72" fill="white" font-size="20" font-weight="800" text-anchor="middle">PDF</text>
+<path d="M126 101h78m-78 14h60m-60 14h42" stroke="#d5d8e1" stroke-width="6" stroke-linecap="round"/>
+<path d="M122 151q54-48 24-4t13 1q14-11 7 1l17-4" stroke="#263650" stroke-width="2.6" fill="none"/>
+</g>
+<g transform="rotate(38 222 115)" filter="url(#shadow)">
+<rect x="211" y="47" width="22" height="112" rx="7" fill="url(#red)"/><path d="M211 151h22l-11 26Z" fill="#ffc595"/><path d="M218 168h8l-4 9Z" fill="#182438"/><path d="M211 64h22" stroke="#fff3e9" stroke-width="5"/><path d="M217 73v72" stroke="#ff9182" stroke-width="3"/>
+</g></svg>
+<h1>Edit your PDF</h1>
+<p>Add text, sign and highlight.<br>Your files stay on this device.</p>
+<button class="primary" id="open" data-i="FolderOpen">Open PDF</button>
+<input type="file" id="file" accept="application/pdf,.pdf" hidden>
+<div class="choices"><button id="blank" data-i="FilePlus2">Blank page</button><button id="sample" data-i="FileText">Try a sample</button></div>
+<button id="combine" data-i="FilePlus2">Merge PDFs <small>Choose pages</small></button>
+<button id="compress" data-i="FileDown">Resize & compress <small>KB / MB</small></button>
+<input id="media" type="file"  hidden></section>
+<footer><span id="status" data-i="ShieldCheck">On-device editing</span><button id="install">How to install</button></footer>
+</main>
+<main hidden id="editor">
+<header><button id="close" data-i="X" aria-label="Close"></button><b id="filename"></b><button id="undo" data-i="Undo2" aria-label="Undo"></button><button id="redo" data-i="Redo2" aria-label="Redo"></button><button class="primary" id="save" data-i="FileDown">Save copy</button></header>
+<div id="stage"><div id="sheet"><canvas id="paper"></canvas><canvas id="ink"></canvas></div></div>
+<div id="options"><span id="hint"></span><div id="colors"></div></div>
+<div class="pager"><button id="prev" data-i="ChevronLeft" aria-label="Previous page"></button><span id="page"></span><button id="next" data-i="ChevronRight" aria-label="Next page"></button><i></i><button id="out" data-i="Minus" aria-label="Zoom out"></button><button id="fit">Fit</button><button id="in" data-i="Plus" aria-label="Zoom in"></button></div>
+<nav><button id="move" data-i="Hand">View</button><button id="text" data-i="Type">Text</button><button id="pen" data-i="Signature">Draw / sign</button><button id="mark" data-i="Highlighter">Highlight</button><button id="rotate" data-i="RotateCw">Rotate</button></nav>
+</main>
+<input id="sources" type="file" multiple accept="application/pdf,.pdf" hidden>
+<dialog id="review"><h2>Choose pages</h2><p>Uncheck pages to leave out. A new copy won’t retain digital signatures.</p>
+<div class="pager"><span id="progress"></span><button id="all">All / none</button></div>
+<div id="list"></div>
+<div class="choices"><button id="dismiss">Cancel</button><button class="primary" id="join">Merge</button></div></dialog>
+<dialog id="shrink"><h2>Resize & compress</h2><p id="about"></p><label>Maximum size<input id="target" type="number" min="0.01" step="any" value="200" aria-label="Target size"><select id="unit" aria-label="Size unit"><option>KB</option><option>MB</option></select></label>
+<label>Save as<select id="format"><option>JPEG</option><option>WebP</option><option>PNG</option><option>PDF</option><option>ZIP</option></select></label>
+<div role="status" id="result"></div><a id="download" hidden>Download copy</a>
+<div class="choices"><button id="back">Close</button><button id="run" class="primary">Compress</button></div></dialog>
+<dialog id="modal"><form method="dialog"><h2 id="title"></h2><p id="desc"></p><div id="fields"><textarea id="entry" placeholder="Type your text" aria-label="Text" maxlength="600" rows="3"></textarea><label>Text size <input id="size" type="range" min="8" max="38" value="16"><span id="pt">16 pt</span></label></div><div class="choices"><button value="cancel" id="cancel">Cancel</button><button value="ok" class="primary" id="ok">Done</button></div></form></dialog>
+<div role="status" id="toast" hidden></div>
+<script src="vendor/lib.js"></script><script type="module" src="app.js"></script>
+</body></html>

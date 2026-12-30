@@ -1,0 +1,16 @@
+{
+  "name": "MH PDF Editor",
+  "short_name": "MH PDF",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fffaf7",
+  "theme_color": "#fffaf7",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "2048x2048",
+      "type": "image/png"
+    }
+  ]
+}
