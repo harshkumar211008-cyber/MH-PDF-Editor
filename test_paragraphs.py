@@ -4,6 +4,7 @@ import unittest
 
 import pymupdf as pdf
 from PySide6.QtTest import QTest
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QMessageBox
 
 import objects
@@ -245,6 +246,105 @@ class WindowTests(EasyTests):
         self.w.canvas.editing["meta"]["bold"] = True
         self.w.canvas.finish_text()
         self.assertIn("Bold", find(self.w.doc.pdf[0], "Closing")["font"])
+
+    def test_preview_selects_occurrences_and_round_trips(self):
+        from replace_preview import ReplacePreview
+        source = self.story()
+        original = source.read_bytes()
+        self.search("supplier")
+        self.w.find.new.setText("manufacturer")
+        before = len(self.w.doc.past)
+        def choose(d):
+            d.show()
+            wait(lambda: not d.timer.isActive(),5000)
+            self.assertEqual(d.table.rowCount(),6)
+            self.assertIn("supplier",d.table.item(1,2).text())
+            self.assertIn("manufacturer",d.table.item(1,3).text())
+            d.clear_button.click()
+            self.assertFalse(d.apply_button.isEnabled())
+            for row in (1,4):
+                d.table.setCurrentCell(row,0)
+                QTest.keyClick(d.table,Qt.Key.Key_Space)
+            self.assertEqual(d.count,2)
+            self.assertEqual(len(self.w.doc.past),before)
+            d.apply_button.click()
+            return d.result()
+        with patch.object(ReplacePreview,"exec",choose):
+            self.w.find.every.click()
+        self.assertEqual(len(self.w.doc.past),before+1)
+        left, middle, right = STORY.split("supplier")
+        expected = [left+"supplier"+middle+"manufacturer"+right, STORY,
+                    left+"manufacturer"+middle+"supplier"+right]
+        def contents(doc):
+            return [find(page,"agreement")["text"] for page in doc]
+        self.assertEqual(contents(self.w.doc.pdf),expected)
+        self.w.undo.click()
+        self.assertEqual(contents(self.w.doc.pdf),[STORY]*3)
+        self.w.redo.click()
+        self.assertEqual(contents(self.w.doc.pdf),expected)
+        target = self.root/"selected.pdf"
+        with patch.object(self.w,"destination",return_value=str(target)):
+            self.assertTrue(self.w.save_as())
+        with pdf.open(target) as saved:
+            self.assertEqual(contents(saved),expected)
+        self.assertEqual(source.read_bytes(),original)
+
+    def test_preview_mark_cancel_and_delete(self):
+        from replace_preview import ReplacePreview
+        self.open(pages=1)
+        doc = self.w.doc.pdf
+        objects.add(doc,doc[0],{"kind":"Text","text":"A paid B paid C","family":"Helvetica",
+                    "size":12,"bold":False,"italic":False,"color":[0,0,0]},(60,500,260,520))
+        self.search("paid")
+        self.w.find.new.clear()
+        before = len(self.w.doc.past)
+        def cancel(d):
+            d.show()
+            wait(lambda: not d.timer.isActive(),4000)
+            self.assertEqual(d.table.rowCount(),2)
+            self.assertIn("Delete",d.apply_button.text())
+            QTest.keyClick(d,Qt.Key.Key_Escape)
+            return d.result()
+        with patch.object(ReplacePreview,"exec",cancel):
+            self.w.find.preview_replace()
+        self.assertEqual(len(self.w.doc.past),before)
+        def choose(d):
+            d.show()
+            wait(lambda: not d.timer.isActive(),4000)
+            d.clear_button.click()
+            d.all_button.click()
+            self.assertEqual(d.count,2)
+            d.table.item(0,0).setCheckState(Qt.CheckState.Unchecked)
+            d.apply_button.click()
+            return d.result()
+        with patch.object(ReplacePreview,"exec",choose):
+            self.w.find.preview_replace()
+        self.assertEqual(self.items()[0][2]["text"],"A paid B  C")
+        self.w.undo.click()
+        self.assertEqual(self.items()[0][2]["text"],"A paid B paid C")
+
+    def test_preview_filters_and_cancel_loading(self):
+        from replace_preview import ReplacePreview
+        self.open(pages=4,text="orchid Orchid Orchids")
+        bar = self.w.find
+        bar.case.setChecked(True)
+        bar.exact.setChecked(True)
+        self.search("Orchid")
+        bar.new.setText("Lotus")
+        d = ReplacePreview(bar)
+        d.reject()
+        self.assertFalse(d.timer.isActive())
+        self.assertFalse(self.w.doc.dirty)
+        def choose(d):
+            d.show()
+            wait(lambda: not d.timer.isActive(),4000)
+            self.assertEqual(d.table.rowCount(),4)
+            d.apply_button.click()
+            return d.result()
+        with patch.object(ReplacePreview,"exec",choose):
+            bar.preview_replace()
+        for p in self.w.doc.pdf:
+            self.assertIn("orchid Lotus Orchids",p.get_text())
 
     def test_replace_all_is_one_undo_step(self):
         self.story()

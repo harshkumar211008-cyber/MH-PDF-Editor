@@ -225,7 +225,7 @@ class FindBar(QWidget):
             box.toggled.connect(self.invalidate)
             row.addWidget(box)
         self.one = button("Replace",None,self.replace_one,"Replace the highlighted match","outline")
-        self.every = button("Replace all",None,self.replace_all,"Replace every match in this PDF","outline")
+        self.every = button("Replace all",None,self.preview_replace,"Preview and choose matches before replacing","outline")
         row.addWidget(self.one)
         row.addWidget(self.every)
         col.addWidget(self.lower)
@@ -257,14 +257,21 @@ class FindBar(QWidget):
         text = " ".join(page.get_text("text",clip=around).split())
         return bool(self.finder().search(text))
 
-    def replace_marks(self,number,find,new,only=None):
+    def replace_marks(self,number,find,new,only=None,selected=None):
         """Replace inside text that was added with this editor."""
         doc,count = self.win.doc.pdf,0
         page = doc[number]
         for xref,box,meta,_ in objects.listing(doc,page):
             if not meta or meta["kind"]!="Text" or only is not None and not box.intersects(only):
                 continue
-            text,made = find.subn(lambda _:new,meta["text"],count=1 if only is not None else 0)
+            if selected is None:
+                text,made = find.subn(lambda _:new,meta["text"],count=1 if only is not None else 0)
+            else:
+                starts = selected.get(("mark",xref,meta["text"]),())
+                if not starts:
+                    continue
+                text = find.sub(lambda m:new if m.start() in starts else m.group(),meta["text"])
+                made = len(starts)
             if made:
                 if text.strip():
                     objects.place(doc,doc[number],xref,box,{"text":text})
@@ -298,12 +305,31 @@ class FindBar(QWidget):
         else:
             self.wanted = None
 
-    def replace_all(self):
+    def preview_replace(self):
+        from replace_preview import ReplacePreview
+        if not self.win.doc or not self.win.canvas.finish_text() or not self.ready():
+            return
+        dialog = ReplacePreview(self)
+        try:
+            if not dialog.exec() or not dialog.complete:
+                return
+            if (self.win.doc is not dialog.model or self.win.doc.rev != dialog.rev
+                    or self.finder() != dialog.pattern or self.new.text() != dialog.new):
+                self.win.notice("The document or search changed. Review the matches again.")
+                return
+            selected = dialog.selection()
+            if selected:
+                self.replace_all(selected)
+        finally:
+            dialog.timer.stop()
+            dialog.deleteLater()
+
+    def replace_all(self, selected=None):
         import paragraphs
         if not self.win.doc or not self.win.canvas.finish_text() or not self.ready():
             return
         find,new = self.finder(),self.new.text()
-        pages = sorted({page for page,_ in self.hits})
+        pages = sorted(selected) if selected is not None else sorted({page for page,_ in self.hits})
         total,skip,result = len(pages),set(),{}
         progress = QProgressDialog("Replacing…","Cancel",0,total,self.win)
         progress.setWindowModality(Qt.WindowModality.ApplicationModal)
@@ -315,8 +341,9 @@ class FindBar(QWidget):
                 progress.setValue(n)
                 if progress.wasCanceled():
                     raise ValueError("Replacing was cancelled. Nothing was changed.")
-                done,bad = paragraphs.replace_page(self.win.doc.pdf,number,find,new,skip,cache=cache)
-                count += done+self.replace_marks(number,find,new)
+                choices = None if selected is None else selected[number]
+                done,bad = paragraphs.replace_page(self.win.doc.pdf,number,find,new,skip,cache=cache,selected=choices)
+                count += done+self.replace_marks(number,find,new,selected=choices)
                 failed += [(number,reason) for _,reason in bad]
             result.update(count=count,failed=failed)
             if not count:

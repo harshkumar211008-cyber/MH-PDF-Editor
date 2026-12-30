@@ -1163,7 +1163,7 @@ def pattern(query, case=False, words=False):
     return re.compile(body, 0 if case else re.I)
 
 
-def replace_page(doc, number, find, new, skip=frozenset(), only=None, cache=None):
+def replace_page(doc, number, find, new, skip=frozenset(), only=None, cache=None, selected=None):
     """Replace matches on one page. only is a displayed box: change just the match starting there.
 
     Returns (replaced, [(item number, reason)]). Raises Unsafe with .item set when the page can't be trusted.
@@ -1172,6 +1172,9 @@ def replace_page(doc, number, find, new, skip=frozenset(), only=None, cache=None
     found, done, failed = items(page), 0, []
     for n, item in enumerate(found):
         matches = list(find.finditer(item["text"]))
+        if selected is not None:
+            starts = selected.get((n,item["text"]),())
+            matches = [m for m in matches if m.start() in starts]
         if only is not None:
             matches = [m for m in matches if pdf.Rect(*(item["chars"][m.start()][k] for k in ("x0", "y0", "x1", "y1"))).intersects(only)][:1]
         if not matches:

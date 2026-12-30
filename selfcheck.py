@@ -302,6 +302,9 @@ def check(app,window):
                 other[0].insert_text((60,120),"New words")
                 other[0].add_text_annot((90,140), "Check this note")
                 from advanced_search import AdvancedSearch, sources
+                from replace_preview import candidates
+                import re as regex
+                assert len(list(candidates(other[0],regex.compile("Signed")))) == 1
                 plain.save(root/"search-first.pdf")
                 other.save(root/"search-second.pdf")
                 search = AdvancedSearch(window,"Signed words")

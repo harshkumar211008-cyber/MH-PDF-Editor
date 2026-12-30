@@ -1,15 +1,15 @@
 VSVersionInfo(
-  ffi=FixedFileInfo(filevers=(6, 30, 0, 0), prodvers=(6, 30, 0, 0), mask=0x3f,
+  ffi=FixedFileInfo(filevers=(6, 31, 0, 0), prodvers=(6, 31, 0, 0), mask=0x3f,
                     flags=0, OS=0x40004, fileType=1, subtype=0, date=(0,0)),
   kids=[
     StringFileInfo([StringTable('040904B0', [
       StringStruct('CompanyName', 'MH'),
       StringStruct('FileDescription', 'MH PDF Editor'),
-      StringStruct('FileVersion', '6.30.0'),
+      StringStruct('FileVersion', '6.31.0'),
       StringStruct('InternalName', 'MH PDF Editor'),
       StringStruct('OriginalFilename', 'MH PDF Editor.exe'),
       StringStruct('ProductName', 'MH PDF Editor'),
-      StringStruct('ProductVersion', '6.30.0')
+      StringStruct('ProductVersion', '6.31.0')
     ])]),
     VarFileInfo([VarStruct('Translation', [1033,1200])])
   ]

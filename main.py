@@ -36,7 +36,7 @@ import protection
 import theme
 
 APP = "MH PDF Editor"
-VERSION = "6.30.0"
+VERSION = "6.31.0"
 PDFS = "PDF documents (*.pdf)"
 IMAGES = "Images (*.jpg *.jpeg *.png *.bmp *.webp *.tiff *.tif *.heic *.heif)"
 IMAGE_EXTENSIONS = {".jpg",".jpeg",".png",".bmp",".webp",".tiff",".tif",".heic",".heif",".hif"}
@@ -2210,7 +2210,7 @@ class Window(Studio,QMainWindow):
         has the letters you type. The app tells you when it had to use another font. Surrounding text does not reflow.</p>
         <h4>Add things</h4>
         <p>A whole paragraph is edited at once and its lines flow again. Turn off <b>Whole paragraphs</b> to change one line.
-        <b>Ctrl+H</b> finds and replaces words in the whole PDF. Click a picture with <b>Edit text</b> to replace, move, save or delete it.</p>
+        <b>Ctrl+H</b> opens Find and replace. Choose <b>Replace all</b> to review and select individual matches. Click a picture with <b>Edit text</b> to replace, move, save or delete it.</p>
         <p>Double-click a photo in Hand mode or use <b>Convert &gt; Read scans</b> to recognize words, even on a page with existing text. Click a recognized line with <b>Edit text</b>. When scanned lines overlap, click inside the smaller word box, even on a rotated page. Choose <b>Cancel edit</b> to abandon just the current edit. On tinted scans, longer words and lines can match the surrounding paper and stroke weight. Leave room on the right for longer lines. Click the first recognized line, then <b>Edit more lines</b>. Choose the line count before typing. Centered paragraphs wrap to the original width of each row. Keep one line per row or choose <b>Wrap paragraph</b> to fit the existing rows. Check spacing after saving. Check the result at high zoom before saving. This works for English and Hindi. For a picture on a page, click it and choose Read the words in it.</p>
         <p><b>Add text</b>, <b>Image</b>, <b>Sign</b>, <b>Stamp</b> and shapes stay movable, even after saving. Click one to move, resize,
         recolor or delete it. Arrow keys nudge it. <b>Edit > Fix marks</b> makes them a permanent part of the page.</p>
