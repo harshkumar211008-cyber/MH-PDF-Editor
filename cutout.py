@@ -392,7 +392,7 @@ def lift(flat, mask=None, colored=None, strict=False):
     return QImage(bytes(data), wide, high, wide*4, Format.Format_RGBA8888_Premultiplied).convertToFormat(Format.Format_ARGB32)
 
 
-def trim(image):
+def trim(image, border=3):
     """Crop a transparent picture to what can be seen."""
     small = scaled(image, SMALL).convertToFormat(Format.Format_RGBA8888)
     alpha = bytes(small.constBits())[3::4]
@@ -401,7 +401,7 @@ def trim(image):
         raise NotFound
     a, b, c, d = box_of(points)
     zoom = image.width()/small.width()
-    return QRect(int(a*zoom)-3, int(b*zoom)-3, int((c-a)*zoom)+7, int((d-b)*zoom)+7).intersected(image.rect())
+    return QRect(int(a*zoom)-border, int(b*zoom)-border, int((c-a)*zoom)+2*border+1, int((d-b)*zoom)+2*border+1).intersected(image.rect())
 
 
 def cut(image, kind="signature", area=None):
@@ -442,7 +442,8 @@ def cut(image, kind="signature", area=None):
     mask = cover.scaled(source.size(), Free, Smooth).copy(box).scaled(part.size(), Free, Smooth)
     # A pen stroke is thin, so averaging it with a stamp it crosses would break it.
     mark = lift(flat, mask, colored, kind == "stamp")
-    exact = trim(mark)
+    # The extraction mask already includes a soft edge around the ink.
+    exact = trim(mark, border=2)
     ratio = box.width()/part.width()
     place = QRect(chosen.x()+box.x()+round(exact.x()*ratio), chosen.y()+box.y()+round(exact.y()*ratio), round(exact.width()*ratio), round(exact.height()*ratio))
     return mark.copy(exact), place
