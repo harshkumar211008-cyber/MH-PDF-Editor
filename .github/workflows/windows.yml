@@ -1,0 +1,23 @@
+name: Windows editor checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  generated-pdfs:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env:
+      PYTHONUTF8: "1"
+      MH_PDF_DATA: ${{ github.workspace }}\.qa\ci
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r requirements-qa.txt
+      - run: python -m pip check
+      - run: python -m pyflakes (Get-ChildItem -File -Filter '*.py').Name
+      - run: python -m unittest -v test_roundtrip
+      - run: python -m unittest -v -k preview test_paragraphs.WindowTests
