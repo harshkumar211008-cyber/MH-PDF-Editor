@@ -340,6 +340,40 @@ class EasyTests(unittest.TestCase):
             self.assertEqual(saved[0].rotation,90)
         self.assertEqual((original.read_bytes(),target.read_bytes()),before)
 
+    def test_save_rejects_unencrypted_temporary_output(self):
+        source = self.open("original.pdf", pages=1)
+        target = self.make("existing.pdf", pages=2, text="Keep this version")
+        before = source.read_bytes(), target.read_bytes()
+        self.w.rotate()
+        checked = []
+        real_open = pdf.open
+        def lose_encryption(*args, **kwargs):
+            if args and isinstance(args[0], Path) and args[0].suffix == ".tmp":
+                temp = args[0]
+                self.assertEqual(temp.parent.resolve(), self.root.resolve())
+                checked.append(temp)
+                # Simulate a writer returning a valid PDF with the right page count
+                # but without the requested password protection.
+                temp.write_bytes(self.w.doc.pdf.tobytes())
+            return real_open(*args, **kwargs)
+        with patch.object(self.w, "destination", return_value=str(target)), \
+                patch.object(self.w, "error") as error, patch.object(pdf, "open", side_effect=lose_encryption):
+            self.assertFalse(self.w.save("fixture-only"))
+            self.assertIn("Password verification failed", str(error.call_args.args[0]))
+        self.assertEqual(len(checked), 1)
+        self.assertFalse(checked[0].exists())
+        self.assertEqual((source.read_bytes(), target.read_bytes()), before)
+        self.assertTrue(self.w.doc.dirty)
+        self.assertEqual(self.w.path, source.resolve())
+        retry = self.root/"protected-copy.pdf"
+        with patch.object(self.w, "destination", return_value=str(retry)):
+            self.assertTrue(self.w.save("fixture-only"))
+        with pdf.open(retry) as saved:
+            self.assertTrue(saved.needs_pass)
+            self.assertTrue(saved.authenticate("fixture-only"))
+            self.assertEqual(saved[0].rotation, 90)
+        self.assertEqual((source.read_bytes(), target.read_bytes()), before)
+
     def test_tabs_keep_documents_separate(self):
         first = self.open("one.pdf", text="First file")
         second = self.open("two.pdf", text="Second file")
