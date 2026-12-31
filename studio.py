@@ -1364,7 +1364,9 @@ class Studio(Workflow,Trust):
         self.ribbon_bar.show(name)
 
     def compact(self):
-        self.brand.setVisible(self.width()>=(1100 if self.sessions else 0))
+        compact_brand = bool(self.sessions) and self.width()<1100
+        self.brand.setVisible(not compact_brand)
+        self.logo.setVisible(compact_brand)
         if hasattr(self,"ribbon_bar"):
             self.ribbon_bar.fit()
 

@@ -8,11 +8,11 @@
 <title>MH PDF Editor</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
-<link rel="icon" href="icon.png">
+<link rel="icon" href="symbol.png">
 <link rel="stylesheet" href="style.css">
 <body>
 <main id="home">
-<header><div class="logo"><img src="icon.png" alt=""></div><b>MH PDF Editor</b><button id="help" data-i="CircleHelp" aria-label="Help and installation"></button></header>
+<header><picture class="logo"><source media="(prefers-color-scheme: dark)" srcset="logo-inverse.png"><img src="logo.png" alt="MH PDF Editor"></picture><button id="help" data-i="CircleHelp" aria-label="Help and installation"></button></header>
 <section class="welcome">
 <svg class="art" viewBox="0 0 320 204" aria-hidden="true">
 <defs>
@@ -61,5 +61,5 @@
 <div class="choices"><button id="back">Close</button><button id="run" class="primary">Compress</button></div></dialog>
 <dialog id="modal"><form method="dialog"><h2 id="title"></h2><p id="desc"></p><div id="fields"><textarea id="entry" placeholder="Type your text" aria-label="Text" maxlength="600" rows="3"></textarea><label>Text size <input id="size" type="range" min="8" max="38" value="16"><span id="pt">16 pt</span></label></div><div class="choices"><button value="cancel" id="cancel">Cancel</button><button value="ok" class="primary" id="ok">Done</button></div></form></dialog>
 <div role="status" id="toast" hidden></div>
-<script src="vendor/lib.js"></script><script type="module" src="app.js"></script>
+<script type="module" src="app.js"></script>
 </body></html>

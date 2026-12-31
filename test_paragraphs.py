@@ -234,6 +234,15 @@ class WindowTests(EasyTests):
         joined = "".join(self.w.doc.pdf[0].get_text().split())
         self.assertIn("abcdefghij"*12, joined)
 
+    def test_red_brand_assets(self):
+        from widgets import ASSETS
+        from PySide6.QtGui import QImage, QIcon
+        for name in ("mh-logo.png","mh-logo-inverse.png","red-symbol.png","app.ico"):
+            self.assertFalse(QImage(str(ASSETS/name)).isNull(),name)
+        self.assertIn("mh-logo",self.w.brand.text())
+        self.assertFalse(self.w.logo.pixmap().isNull())
+        self.assertTrue(QIcon(str(ASSETS/"app.ico")).pixmap(32,32).toImage().pixelColor(2,2).red()>180)
+
     def test_mobile_install_code(self):
         import codes
         from main import MOBILE_URL

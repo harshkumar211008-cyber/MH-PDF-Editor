@@ -33,6 +33,16 @@ const server=http.createServer((req,res)=>{
       const promise=p.waitForEvent('download');await tap(id);
       await (await promise).saveAs(path.join(out,file));return path.join(out,file);
     };
+    for(const scheme of ['dark','light']){
+      await p.emulateMedia({colorScheme:scheme});
+      const name=scheme==='dark'?'logo-inverse.png':'logo.png';
+      await p.waitForFunction(n=>{
+        const img=document.querySelector('.logo img');
+        return img.currentSrc.endsWith('/'+n)&&img.complete&&img.naturalWidth===2000;
+      },name);
+      await shot(scheme);
+    }
+    assert(await p.evaluate(()=>!performance.getEntriesByType('resource').some(e=>e.name.endsWith('/vendor/pdf.mjs')||e.name.endsWith('/vendor/lib.js'))));
     await shot('home');await tap('sample');await p.waitForSelector('#ink:visible');
     await shot('editor');
     assert((await p.evaluate(()=>{const c=document.querySelector('#paper');return [c.width,c.height,c.getContext('2d').getImageData(0,0,c.width,c.height).data.filter(v=>v<150).length]}))[2]>500);
@@ -54,7 +64,11 @@ const server=http.createServer((req,res)=>{
       await p.setInputFiles('#media',path.join(out,input));
       if(await p.isEnabled('#format'))await p.selectOption('#format',format);
       await p.fill('#target',String(limit));await p.selectOption('#unit',unit);
-      await tap('run');await p.waitForSelector('#download:visible');
+      const started=Date.now();
+      await tap('run');
+      try{await p.waitForSelector('#download:visible')}
+      catch(error){console.error(input,format,await p.textContent('#result'));throw error}
+      console.log('Compression ms',Date.now()-started);
       const name=input+'.'+format.toLowerCase();
       const bytes=fs.statSync(await save('download',name)).size;
       console.log(name,bytes);assert(bytes<=limit*(unit==='KB'?1e3:1e6));

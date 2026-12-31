@@ -1,7 +1,9 @@
 import icons from './icons.js';
-import * as pdfjs from './vendor/pdf.mjs';
-pdfjs.GlobalWorkerOptions.workerSrc='./vendor/worker.mjs';
-const {PDFDocument,degrees,rgb}=window.PDFLib;
+// The service worker caches both engines, but the home screen doesn't parse them.
+async function writer(){
+  await import('./vendor/lib.js');
+  return window.PDFLib;
+}
 const $=id=>document.getElementById(id);
 for(const el of document.querySelectorAll('[data-i]')){
   el.insertAdjacentHTML('afterbegin','<svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icons[el.dataset.i]+'</svg>');
@@ -24,7 +26,11 @@ if('serviceWorker' in navigator){
     $('status').lastChild.textContent='Offline ready';
   }).catch(()=>toast('Offline setup unavailable. Stay connected to reopen.'));
 }
-const loadPDF=bytes=>pdfjs.getDocument({data:bytes.slice(),isEvalSupported:false,useSystemFonts:true}).promise;
+async function loadPDF(bytes){
+  const pdfjs=await import('./vendor/pdf.mjs');
+  pdfjs.GlobalWorkerOptions.workerSrc='./vendor/worker.mjs';
+  return pdfjs.getDocument({data:bytes.slice(),isEvalSupported:false,useSystemFonts:true}).promise;
+}
 let doc,original,page=1,zoom=1,tool,view,actions=[],future=[],stroke,serial=0,dirty=false;
 const ink=$('ink'),ctx=ink.getContext('2d'),sheet=$('sheet');
 const palettes={pen:['#193c9d','#111827','#dc2234'],text:['#111827','#193c9d','#dc2234'],mark:['#ffce19','#66e791','#f98bbb']};
@@ -130,6 +136,7 @@ function download(blob,name){
 $('save').onclick=async()=>{
   $('editor').inert=true;toast('Preparing copy…',60000);
   try{
+    const {PDFDocument,degrees,rgb}=await writer();
     const out=await PDFDocument.load(original);
     for(const a of actions){
       const p=out.getPage(a.page-1);
@@ -170,6 +177,7 @@ $('file').onchange=async e=>{
   try{await start(new Uint8Array(await f.arrayBuffer()),f.name)}catch{toast('File unavailable. Try another PDF.')}
 };
 async function create(sample){
+  const {PDFDocument,rgb}=await writer();
   const out=await PDFDocument.create();
   for(let i=0;i<(sample?2:1);i++){
     const p=out.addPage([595,842]);
@@ -182,7 +190,14 @@ async function create(sample){
   }
   await start(await out.save(),sample?'Quick start.pdf':'Untitled.pdf');
 }
-$('blank').onclick=()=>create(false);$('sample').onclick=()=>create(true);
+for(const name of ['blank','sample']){
+  $(name).onclick=async()=>{
+    $('home').inert=true;
+    try{await create(name==='sample')}
+    catch(e){console.error(e.message);toast('Could not start the PDF editor. Reconnect and try again.')}
+    finally{$('home').inert=false}
+  };
+}
 
 // KB and MB use decimal units, matching file upload limits.
 const sizeOf=n=>n>=1e6?(n/1e6).toFixed(2)+' MB':(n/1000).toFixed(2)+' KB';
@@ -233,6 +248,7 @@ async function zip(file){
 async function compress(file,limit,format,id){
   if(kind==='ZIP')return zip(file);
   const isPdf=kind==='PDF',asPdf=format==='PDF';
+  const {PDFDocument}=asPdf?await writer():{};
   let source;
   try{
     source=isPdf?await loadPDF(new Uint8Array(await file.arrayBuffer())):await createImageBitmap(file);
@@ -338,6 +354,7 @@ $('join').onclick=async()=>{
   const id=reviewId;
   $('review').inert=true;
   try{
+    const {PDFDocument}=await writer();
     const merged=await PDFDocument.create();
     for(const src of inputs){
       const pages=src.boxes.flatMap((box,i)=>box.checked?[i]:[]);
