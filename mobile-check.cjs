@@ -59,7 +59,24 @@ const server=http.createServer((req,res)=>{
     assert.equal(await width(),before);
     assert((await p.evaluate(()=>{const c=document.querySelector('#paper');return [c.width,c.height,c.getContext('2d').getImageData(0,0,c.width,c.height).data.filter(v=>v<150).length]}))[2]>500);
     const a=await save('save','a.pdf');
-    await tap('text');await p.tap('#ink',{position:{x:60,y:250}});await p.fill('#entry','Hello mobile');await tap('ok');
+    await tap('text');await p.tap('#ink',{position:{x:60,y:250}});await p.fill('#entry','Hello mobile');assert(!await p.isVisible('#modal'));
+    assert(await p.evaluate(()=>document.activeElement.id==='entry'));
+    await tap('done');
+    await tap('edit');await p.waitForSelector('.hit');
+    await p.locator('.hit').filter({hasText:'Make your first edit'}).tap();
+    assert.equal(await p.inputValue('#entry'),'Make your first edit');
+    await p.fill('#entry','Updated heading');await tap('done');
+    await p.waitForSelector('#ink:visible');
+    const changed=await save('save','changed.pdf');
+    const content=await p.evaluate(async encoded=>{
+      const js=await import('./vendor/pdf.mjs');
+      const pdf=await js.getDocument({data:Uint8Array.from(atob(encoded),c=>c.charCodeAt(0))}).promise;
+      return (await (await pdf.getPage(1)).getTextContent()).items.map(x=>x.str).join(' ');
+    },fs.readFileSync(changed,'base64'));
+    assert(content.includes('Updated heading')&&content.includes('Hello mobile')&&!content.includes('Make your first edit'));
+    await p.evaluate(()=>window.print=()=>window.printCount=document.querySelectorAll('#printPages canvas').length);
+    await tap('print');await p.waitForFunction(()=>window.printCount===2);
+    await p.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
     await tap('pen');const b=await p.locator('#ink').boundingBox();
     await p.mouse.move(b.x+45,b.y+375);await p.mouse.down();await p.mouse.move(b.x+160,b.y+393,{steps:12});await p.mouse.up();
     await tap('mark');await p.mouse.move(b.x+45,b.y+140);await p.mouse.down();await p.mouse.move(b.x+180,b.y+140,{steps:10});await p.mouse.up();

@@ -44,13 +44,14 @@
 <footer><span id="status" data-i="ShieldCheck">On-device editing</span><button id="install">How to install</button></footer>
 </main>
 <main hidden id="editor">
-<header><button id="close" data-i="X" aria-label="Close"></button><b id="filename"></b><button id="undo" data-i="Undo2" aria-label="Undo"></button><button id="redo" data-i="Redo2" aria-label="Redo"></button><button class="primary" id="save" data-i="FileDown">Save copy</button></header>
-<div id="stage"><div id="sheet"><canvas id="paper"></canvas><canvas id="ink"></canvas></div></div>
+<header><button id="close" data-i="X" aria-label="Close"></button><b id="filename"></b><button id="print">Print</button><button id="undo" data-i="Undo2" aria-label="Undo"></button><button id="redo" data-i="Redo2" aria-label="Redo"></button><button class="primary" id="save" data-i="FileDown">Save copy</button></header>
+<div id="stage"><div id="sheet"><canvas id="paper"></canvas><canvas id="ink"></canvas><div id="hits"></div><textarea id="entry" hidden aria-label="Text" rows="1" maxlength="600" placeholder="Type here"></textarea></div></div>
+<div id="typing" hidden><button id="discardText">Cancel</button><label id="sizing"><input id="size" type="range" aria-label="Text size" min="8" max="38" value="16"><span id="pt">16 pt</span></label><button class="primary" id="done">Done</button></div>
 <div id="options"><span id="hint"></span><div id="colors"></div></div>
 <div class="pager"><button id="prev" data-i="ChevronLeft" aria-label="Previous page"></button><span id="page"></span><button id="next" data-i="ChevronRight" aria-label="Next page"></button><i></i><button id="out" data-i="Minus" aria-label="Zoom out"></button><button id="fit">Fit</button><button id="in" data-i="Plus" aria-label="Zoom in"></button></div>
-<nav><button id="move" data-i="Hand">View</button><button id="text" data-i="Type">Text</button><button id="pen" data-i="Signature">Draw / sign</button><button id="mark" data-i="Highlighter">Highlight</button><button id="rotate" data-i="RotateCw">Rotate</button></nav>
+<nav><button id="move" data-i="Hand">View</button><button id="text" data-i="Type">Add text</button><button id="edit" data-i="FileText">Edit text</button><button id="pen" data-i="Signature">Draw / sign</button><button id="mark" data-i="Highlighter">Highlight</button><button id="rotate" data-i="RotateCw">Rotate</button></nav>
 </main>
-<input id="sources" type="file" multiple accept="application/pdf,.pdf" hidden>
+<div id="printPages"></div><input id="sources" type="file" multiple accept="application/pdf,.pdf" hidden>
 <dialog id="review"><h2>Choose pages</h2><p>Uncheck pages to leave out. A new copy won’t retain digital signatures.</p>
 <div class="pager"><span id="progress"></span><button id="all">All / none</button></div>
 <div id="list"></div>
@@ -59,7 +60,7 @@
 <label>Save as<select id="format"><option>JPEG</option><option>WebP</option><option>PNG</option><option>PDF</option><option>ZIP</option></select></label>
 <div role="status" id="result"></div><a id="download" hidden>Download copy</a>
 <div class="choices"><button id="back">Close</button><button id="run" class="primary">Compress</button></div></dialog>
-<dialog id="modal"><form method="dialog"><h2 id="title"></h2><p id="desc"></p><div id="fields"><textarea id="entry" placeholder="Type your text" aria-label="Text" maxlength="600" rows="3"></textarea><label>Text size <input id="size" type="range" min="8" max="38" value="16"><span id="pt">16 pt</span></label></div><div class="choices"><button value="cancel" id="cancel">Cancel</button><button value="ok" class="primary" id="ok">Done</button></div></form></dialog>
+<dialog id="modal"><form method="dialog"><h2 id="title"></h2><p id="desc"></p><div class="choices"><button value="cancel" id="cancel">Cancel</button><button value="ok" class="primary" id="ok">Done</button></div></form></dialog>
 <div role="status" id="toast" hidden></div>
 <script type="module" src="app.js"></script>
 </body></html>
