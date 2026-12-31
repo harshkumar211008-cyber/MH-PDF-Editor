@@ -10,6 +10,9 @@ import re
 import pymupdf as pdf
 
 import joined
+import fonts
+from functools import lru_cache
+from pathlib import Path
 
 KEY = "MHObject"
 SHAPES = ("Draw", "Line", "Arrow", "Box", "Oval", "Highlight", "Whiteout", "Tick")
@@ -26,16 +29,46 @@ def hexcolor(color):
     return "#" + "".join(f"{round(max(0, min(1, c))*255):02x}" for c in color)
 
 
+@lru_cache(maxsize=1)
+def system_families():
+    from PySide6.QtGui import QFontDatabase
+    registry = fonts.installed()
+    return [name for name in QFontDatabase.families() if name not in FAMILIES
+            and fonts.plain(name) in registry and not name.startswith("@")
+            and Path(registry[fonts.plain(name)]).is_file()]
+
+
+def text_options(meta):
+    family = meta["family"]
+    if family in FAMILIES:
+        return {"css": text_css(meta)}
+    if family not in system_families():
+        raise ValueError("This font is unavailable. Choose another font.")
+    archive, rules = pdf.Archive(), []
+    for bold, italic in ((False,False),(True,False),(False,True),(True,True)):
+        path = fonts.installed().get(fonts.plain(fonts.variant(family,bold,italic)))
+        if not path and not bold and not italic:
+            path = fonts.installed()[fonts.plain(family)]
+        if not path or not Path(path).is_file():
+            continue
+        filename = f"face{len(rules)}.ttf"
+        archive.add((Path(path).read_bytes(),filename))
+        rules.append(f"@font-face {{font-family:LocalFace;src:url({filename});"
+                     f"font-weight:{'bold' if bold else 'normal'};font-style:{'italic' if italic else 'normal'};}}")
+    return {"archive":archive,"css":"".join(rules)+text_css(meta)}
+
+
 def text_css(meta):
     return ("body {margin:0;padding:0;line-height:1.25;"
-            f"color:{hexcolor(meta['color'])};font-family:{FAMILIES[meta['family']]};"
+            f"color:{hexcolor(meta['color'])};font-family:{FAMILIES.get(meta['family'],'LocalFace')};"
             f"font-size:{meta['size']}px;font-weight:{'bold' if meta['bold'] else 'normal'};"
             f"font-style:{'italic' if meta['italic'] else 'normal'};}}")
 
 
 def split_words(meta, width):
     """Break words that are wider than the box, such as long links."""
-    font = pdf.Font({"Helvetica": "helv", "Times": "tiro", "Courier": "cour"}[meta["family"]])
+    font = (pdf.Font(fontfile=fonts.installed()[fonts.plain(meta["family"])]) if meta["family"] not in FAMILIES
+            else pdf.Font({"Helvetica": "helv", "Times": "tiro", "Courier": "cour"}[meta["family"]]))
     scale = meta["size"]*(1.08 if meta["bold"] else 1.01)
     size = lambda c: max(font.glyph_advance(ord(c)), .5 if not c.isascii() else 0)*scale
     def fit(match):
@@ -54,6 +87,29 @@ def split_words(meta, width):
 
 def text_markup(meta, width=None):
     text = split_words(meta, width) if width else meta["text"]
+    if meta.get("rich"):
+        # Keep offsets in the original string when a long word gains line breaks.
+        styles = {}
+        for start,length,local in meta["rich"]:
+            for i in range(max(0,start),min(start+length,len(meta["text"]))):
+                styles[i] = local
+        pieces, active, offset = [], None, 0
+        for i,c in enumerate(text):
+            if c=="\n" and meta["text"][offset:offset+1]!="\n":
+                pieces.append("<br>")
+                continue
+            style = styles.get(offset,{})
+            if style!=active:
+                if active is not None:
+                    pieces.append("</span>")
+                bold = "bold" if style.get("bold",meta["bold"]) else "normal"
+                italic = "italic" if style.get("italic",meta["italic"]) else "normal"
+                decoration = "underline" if style.get("underline") else "none"
+                pieces.append(f'<span style="font-weight:{bold};font-style:{italic};text-decoration:{decoration}">')
+                active = style
+            pieces.append("<br>" if c=="\n" else "&#160;" if c==" " and (not i or text[i-1].isspace()) else escape(c))
+            offset += 1
+        return "".join(pieces)+"</span>"
     lines = []
     for line in text.expandtabs(4).split("\n"):
         # Keep leading and repeated spaces while still allowing words to wrap.
@@ -68,7 +124,7 @@ def measure(meta, width=None):
         raise ValueError("Enter some text first.")
     with pdf.open() as scratch:
         page = scratch.new_page(width=max(width or 6000, 1), height=14000)
-        spare, _ = page.insert_htmlbox(page.rect, text_markup(meta, width), css=text_css(meta), scale_low=1)
+        spare, _ = page.insert_htmlbox(page.rect, text_markup(meta, width), **text_options(meta), scale_low=1)
         if spare < 0:
             raise ValueError("This text is too long. Split it into smaller blocks.")
         right = max((span["bbox"][2] for block in page.get_text("dict")["blocks"]
@@ -90,8 +146,12 @@ def artwork(meta, width, height, image=None):
     source = pdf.open()
     page = source.new_page(width=max(width, 1), height=max(height, 1))
     kind = meta["kind"]
+    if kind == "Table":
+        from grid_editor import draw
+        draw(page,meta)
+        return source
     if kind == "Text":
-        joined.insert(page, page.rect, text_markup(meta, width if meta.get("wrap") else None), meta["text"], css=text_css(meta), scale_low=0)
+        joined.insert(page, page.rect, text_markup(meta, width if meta.get("wrap") else None), meta["text"], **text_options(meta), scale_low=0)
         return source
     if kind in PICTURES:
         page.insert_image(page.rect, stream=image, keep_proportion=False)
@@ -239,7 +299,7 @@ def place(doc, page, xref, box, restyle=None):
     changed = {**meta, **(restyle or {})}
     resized = abs(box.width - old.width) > .01 or abs(box.height - old.height) > .01
     if changed["kind"] == "Text" and (resized or restyle):
-        restyled = any(changed[k] != meta[k] for k in ("text", "size", "family", "bold", "italic"))
+        restyled = changed.get("rich")!=meta.get("rich") or any(changed[k] != meta[k] for k in ("text", "size", "family", "bold", "italic"))
         wrap = abs(box.width - old.width) > .01 or changed.get("wrap")
         if abs(box.width - old.width) > .01:
             changed["wrap"] = True

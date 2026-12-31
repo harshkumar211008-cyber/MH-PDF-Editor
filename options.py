@@ -25,6 +25,9 @@ class Options(QFrame):
         self.title = label("", 13, MUTED, 600)
         self.family = QComboBox()
         self.family.setAccessibleName("Font")
+        self.family.setMaximumWidth(170)
+        self.family.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.family.setMinimumContentsLength(12)
         self.size = QDoubleSpinBox()
         self.size.setRange(1, 500)
         self.size.setDecimals(1)
@@ -33,6 +36,9 @@ class Options(QFrame):
         self.size.setAccessibleName("Text size")
         self.bold = button("", "Bold", None, "Bold")
         self.italic = button("", "Italic", None, "Italic")
+        self.underline = button("", "Underline", lambda:window.canvas.format_selection("underline"),"Underline selection (Ctrl+U)")
+        self.bold.setToolTip("Bold selection (Ctrl+B)")
+        self.italic.setToolTip("Italic selection (Ctrl+I)")
         for item in (self.bold, self.italic):
             item.setCheckable(True)
             item.clicked.connect(self.changed)
@@ -69,7 +75,7 @@ class Options(QFrame):
         self.cancel_edit = button("Cancel edit", None, window.canvas.discard_edit,
                                   "Discard only the current typing and keep earlier changes")
         self.done = button("Done", "Check", window.canvas.finish_text, "Finish typing  (Esc)", "primary")
-        self.all = [self.title, self.whole, self.swap, self.mark, self.family, self.size, self.bold, self.italic, self.swatch, self.width_,
+        self.all = [self.title, self.whole, self.swap, self.mark, self.family, self.size, self.bold, self.italic, self.underline, self.swatch, self.width_,
                     self.copy, self.high, self.under, self.strike, self.link, self.line, self.edit, self.twin, self.more, self.bin, self.lines, self.cancel_edit, self.done]
         for item in self.all:
             row.addWidget(item)
@@ -89,6 +95,9 @@ class Options(QFrame):
             self.family.addItem("Original font", "Original")
         for name, key in (("Sans serif", "Helvetica"), ("Serif", "Times"), ("Typewriter", "Courier")):
             self.family.addItem(name, key)
+        if not original:
+            for name in objects.system_families():
+                self.family.addItem(name,name)
         self.family.setCurrentIndex(max(0, self.family.findData(meta["family"])))
         self.size.setValue(meta["size"])
         self.bold.setChecked(meta["bold"])
@@ -113,7 +122,7 @@ class Options(QFrame):
                 shown.insert(1, self.lines)
                 self.title.setText("Scanned text")
             else:
-                self.mode, shown = "editor", text + [self.line, self.done]
+                self.mode, shown = "editor", text + [self.underline, self.line, self.done]
                 self.load_text(canvas.editing["meta"], canvas.editing["mode"] in ("span", "para"))
         elif item:
             kind, meta = item[3], item[2]
@@ -191,6 +200,10 @@ class Options(QFrame):
     def changed(self, *_):
         canvas = self.win.canvas
         if self.mode == "editor" and canvas.editing:
+            if self.sender() in (self.bold,self.italic) and canvas.editor.textCursor().hasSelection():
+                canvas.format_selection("bold" if self.sender() is self.bold else "italic")
+                self.load_text(canvas.editing["meta"],canvas.editing["mode"] in ("span","para"))
+                return
             canvas.editing["meta"].update(self.meta())
             if canvas.editing["mode"] == "new":
                 self.win.text_style = self.meta()

@@ -44,6 +44,30 @@ def found(text, words):
 
 
 class ReadingTests(EasyTests):
+    def test_repeat_scan_jobs_share_only_equal_inputs(self):
+        source=scanned(notice((.13,.65,.2),0xffffff))
+        data,_,dpi=reading.picture(source[0])
+        readers=reading.Readers([(0,data,dpi),(1,data,dpi),(2,data,dpi+1)],"eng")
+        try:
+            self.assertEqual(len(readers.waiting),2)
+            layers={}
+            while not readers.done:
+                layers.update(readers.poll())
+                QApplication.processEvents()
+            self.assertEqual(set(layers),{0,1,2})
+            self.assertEqual(layers[0],layers[1])
+            with pdf.open(stream=layers[0]) as layer:
+                self.assertTrue(layer[0].get_text().strip())
+        finally:
+            readers.stop()
+
+    def test_picture_pixels_unchanged(self):
+        source=scanned(notice((.13,.65,.2),0xffffff))
+        page=source[0]
+        data,area,dpi=reading.picture(page)
+        expected=page.get_pixmap(dpi=dpi,clip=area,annots=False,alpha=False,colorspace=pdf.csRGB)
+        self.assertEqual(pdf.Pixmap(data).samples,expected.samples)
+
     def test_words_on_colored_bands(self):
         for band, ink in (((.13, .65, .2), 0xffffff), ((.8, .1, .1), 0xffffff), ((.05, .1, .35), 0xffffff),
                           ((1, .6, .2), 0xffffff), ((1, .9, .3), 0x203070), ((1, 1, 1), 0)):

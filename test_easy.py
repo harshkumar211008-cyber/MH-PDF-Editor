@@ -70,6 +70,74 @@ class EasyTests(unittest.TestCase):
     def items(self, page=0):
         return objects.listing(self.w.doc.pdf, self.w.doc.pdf[page])
 
+    def test_table_roundtrip(self):
+        self.open()
+        self.assertIn("Table",self.w.commands)
+        from grid_editor import Grid
+        from PySide6.QtWidgets import QTableWidgetItem
+        grid = Grid(self.w)
+        grid.cells.setItem(0,0,QTableWidgetItem("Product"))
+        grid.cells.setItem(1,0,QTableWidgetItem("Paper"))
+        grid.cells.setCurrentCell(1,0)
+        for axis in ("row","column"):
+            grid.adjust(axis,True)
+            grid.adjust(axis,False)
+        self.assertEqual(grid.values()["cells"][1][0],"Paper")
+        with patch.object(Grid,"exec",return_value=1),patch.object(Grid,"values",return_value=grid.values()):
+            self.w.table()
+        ref,box,meta,_ = self.items()[0]
+        self.assertEqual(meta["kind"],"Table")
+        grid.cells.item(1,0).setText("Ink")
+        with patch.object(Grid,"exec",return_value=1),patch.object(Grid,"values",return_value=grid.values()):
+            self.w.table(0,self.items()[0])
+        self.assertEqual(self.items()[0][2]["cells"][1][0],"Ink")
+        self.w.undo.click()
+        self.assertEqual(self.items()[0][2]["cells"][1][0],"Paper")
+        self.w.redo.click()
+        with pdf.open(stream=self.w.doc.pdf.tobytes(),filetype="pdf") as saved:
+            row = objects.listing(saved,saved[0])[0]
+            self.assertEqual(row[2]["cells"][1][0],"Ink")
+            self.assertEqual(row[1],box)
+            self.assertNotEqual(saved[0].get_pixmap(annots=False).digest,saved[0].get_pixmap().digest)
+
+    def test_installed_family(self):
+        self.open()
+        self.w.select("Text")
+        picker = self.w.options.family
+        self.assertGreater(picker.count(),3)
+        index = picker.findData("Georgia")
+        if index < 0:
+            index = picker.findData("Arial")
+        self.assertGreaterEqual(index,3)
+        picker.setCurrentIndex(index)
+        name = picker.currentData()
+        self.w.options.bold.click()
+        QTest.mouseClick(self.w.canvas,LEFT,pos=self.at(110,300))
+        self.type("Family sample")
+        meta = self.items()[0][2]
+        self.assertEqual(meta["family"],name)
+        with objects.artwork(meta,400,100) as art:
+            with pdf.open(stream=art.tobytes(),filetype="pdf") as reopened:
+                span = reopened[0].get_text("dict")["blocks"][0]["lines"][0]["spans"][0]
+                self.assertIn(name,span["font"])
+                self.assertIn("Bold",span["font"])
+
+    def test_repeat_text(self):
+        self.open()
+        self.w.select("Text")
+        c = self.w.canvas
+        for i,word in enumerate(("First","Second","Third")):
+            QTest.mouseClick(c,LEFT,pos=self.at(100,250+80*i))
+            self.assertEqual(c.tool,"Text")
+            self.assertIsNotNone(c.editor)
+            QTest.keyClicks(c.editor,word)
+            if i==1:
+                QTest.keyClick(c.editor,Qt.Key.Key_Return,Qt.KeyboardModifier.ControlModifier)
+                self.assertEqual(c.tool,"Text")
+        QTest.keyClick(c.editor,Qt.Key.Key_Escape)
+        self.assertEqual(c.tool,"Hand")
+        self.assertCountEqual([item[2]["text"] for item in self.items()],["First","Second","Third"])
+
     def test_type_move_resize_restyle_and_delete_text(self):
         self.open()
         self.w.select("Text")

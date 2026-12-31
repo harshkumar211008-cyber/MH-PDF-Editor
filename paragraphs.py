@@ -406,6 +406,8 @@ def split(doc, page, style, letters, usual, cache):
 # Layout
 
 def restyle(s, change):
+    if s.get("local"):
+        change = {**change,**s["local"]}
     bold, italic = bool(s["flags"] & 16), bool(s["flags"] & 2)
     new = {**s, "bold": change.get("bold", bold), "italic": change.get("italic", italic), "size": s["size"]*change.get("scale", 1),
            "color": change.get("color", s["color"]), "family": change.get("family")}
@@ -438,6 +440,15 @@ def styled(item, text, change):
         for n in range(c, d):
             source = a+n-c if tag == "equal" else min(a+n-c, b-1) if tag == "replace" else max(0, a-1)
             result.append((text[n], styles[min(source, len(styles)-1)]))
+    for start,length,local in change.get("rich",()):
+        variants = {}
+        for i in range(start,min(start+length,len(result))):
+            letter, base = result[i]
+            if id(base) not in variants:
+                style = {**base,**local}
+                style["restyled"] = (style["bold"],style["italic"]) != (bool(style["flags"]&16),bool(style["flags"]&2))
+                variants[id(base)] = style
+            result[i] = letter,variants[id(base)]
     return result
 
 
@@ -680,7 +691,7 @@ def rewrite(doc, page, item, text, change=None, others=None, cache=None):
     last = y+pitch*(len(flow)-1)+lines[0]["size"]*scale*.22
     if last > max(bottom, lines[-1]["bottom"])+.6:
         raise NoRoom("There isn’t enough space below for the extra lines. Shorten the text or choose a smaller size.")
-    parts = []
+    parts,underlines = [],[]
     for n, (words, used, ended) in enumerate(flow):
         x = left+(indent if n == 0 else 0)
         stretch = 0
@@ -701,9 +712,16 @@ def rewrite(doc, page, item, text, change=None, others=None, cache=None):
                 else:
                     run = [x, y+pitch*n, s, face, style["size"], style["color"]]
                     parts.append(run)
-                x += face.length(s, style["size"])
+                next_x = x+face.length(s, style["size"])
+                if style.get("underline"):
+                    underlines.append((x,next_x,y+pitch*n+style["size"]*.13,style["color"],style["size"]))
+                x = next_x
     remove(page, [c for line in lines[first:] for c in line["chars"]])
     draw(page, parts)
+    for x0,x1,baseline,color,size in underlines:
+        ink = [(color >> shift & 255)/255 for shift in (16,8,0)]
+        page.draw_line(pdf.Point(x0,baseline)*page.derotation_matrix,pdf.Point(x1,baseline)*page.derotation_matrix,
+                       color=ink,width=max(.5,size*.055))
     return all(face.exact for face in faces.values())
 
 

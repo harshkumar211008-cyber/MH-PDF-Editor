@@ -20,7 +20,7 @@ RIBBON = {
              ("Mark", ["Highlight"], ["Note", "Tick", "Whiteout"]),
              ("Pages", ["Organize"], ["Rotate", "Insert", "Delete page"]),
              ("View", [], ["Fit page", "Fit width", "Actual size", "Page panel", "Read aloud", "Two pages", "Book view"])],
-    "Edit": [("Text", ["Edit", "Text"], ["Find and replace", "Fix marks"]),
+    "Edit": [("Text", ["Edit", "Text"], ["Find and replace", "Fix marks", "Table"]),
              ("Pictures", ["Image", "Sign", "Stamp"], ["QR code", "Snapshot"]),
              ("Marks", ["Tick", "Link", "Whiteout"], [])],
     "Comment": [("Mark text", ["Highlight"], ["Underline", "Strike"]),

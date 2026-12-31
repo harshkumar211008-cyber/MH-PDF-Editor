@@ -30,7 +30,9 @@ def picture(page, area=None):
     if dpi < 40 or max(area.width, area.height)*dpi/72 > 16000:
         raise ValueError("This page is too large for recognition.")
     pix = page.get_pixmap(dpi=dpi, clip=area, annots=False, alpha=False, colorspace=pdf.csRGB)
-    return pix.tobytes("png"), area, dpi
+    from PySide6.QtGui import QImage
+    image = QImage(pix.samples_mv,pix.width,pix.height,pix.stride,QImage.Format.Format_RGB888)
+    return png(image), area, dpi
 
 
 def photo_regions(page):
@@ -255,7 +257,9 @@ def png(image):
     from PySide6.QtCore import QBuffer, QIODevice
     buffer = QBuffer()
     buffer.open(QIODevice.OpenModeFlag.WriteOnly)
-    image.save(buffer, "PNG")
+    # A low compression level reduces CPU time without changing any pixels.
+    if not image.save(buffer, "PNG", 83):
+        raise ValueError("Could not prepare the image for recognition.")
     return bytes(buffer.data())
 
 
@@ -405,7 +409,16 @@ class Readers:
     """Read several pictures at once, each in its own process."""
 
     def __init__(self, jobs, language, at_once=None, upright=False):
-        self.waiting = list(jobs)       # [(key, png bytes, dpi)]
+        # Identical scans in this batch can share a layer. Keep no cross-file cache.
+        self.waiting, self.copies = [], {}
+        seen = {}
+        for key,data,dpi in jobs:
+            identity = (data,dpi)
+            if identity in seen:
+                self.copies.setdefault(seen[identity],[]).append(key)
+            else:
+                seen[identity] = key
+                self.waiting.append((key,data,dpi))
         self.language = language
         self.upright = upright          # Whole pages: turn a sideways page upright.
         self.at_once = at_once or max(1, min(4, (os.cpu_count() or 2)//2))
@@ -437,6 +450,8 @@ class Readers:
                 self.stop()
                 raise ValueError("The words could not be read. Please try again.")
             finished[key] = output.read_bytes()
+            for duplicate in self.copies.get(key,()):
+                finished[duplicate] = finished[key]
         if self.done:
             self.folder.cleanup()
         return finished

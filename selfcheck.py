@@ -7,7 +7,7 @@ from PySide6.QtGui import QImage,QPainter
 import pymupdf as pdf
 
 from document import segments,draw,write_text,open_pdf,page_range
-from widgets import Pad
+from widgets import ASSETS, Pad
 
 
 def check(app,window):
@@ -248,6 +248,9 @@ def check(app,window):
         with scan.build([(root/"photo.jpg",scan.corners(photo))],scan.LOOKS[0],scan.LAYOUTS[0]) as made:
             assert len(made)==1 and made[0].get_images()
         import autoform, codes, fill_list, links, papersize, parts, photos, private, watermark
+        assert codes.read_picture(pdf.Pixmap(codes.picture("https://harshkumar211008-cyber.github.io/MH-PDF-Editor/")))[0][0].endswith("/MH-PDF-Editor/")
+        for filename in ("mh-logo.png","mh-logo-inverse.png","red-symbol.png","app.ico"):
+            assert (ASSETS/filename).stat().st_size>0
         with pdf.open() as coded:
             coded.new_page().insert_image((60,60,160,160),stream=codes.picture("https://example.com"))
             assert codes.read(coded[0])==[("https://example.com","qrcode")]
@@ -321,7 +324,6 @@ def check(app,window):
                 result=compare.compare(plain,other)
                 assert result["notes"][0,0][0][2] == "Check this note"
                 assert result["count"]["added"]==1 and compare.report(plain,other,"a","b",result)
-        from widgets import ASSETS
         prior_count=len(window.doc.pdf)
         window.combine([ASSETS/"selftest-multipage.tiff"],images=True)
         assert len(window.doc.pdf)==prior_count+2

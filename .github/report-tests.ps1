@@ -14,7 +14,7 @@ $details = foreach ($group in $result.groups) {
 $summary = @("### Windows editor checks", "$($result.total_tests) tests across $($result.groups.Count) groups, $skipped skipped.", "") + @($details)
 $summary
 $summary | Add-Content $env:GITHUB_STEP_SUMMARY
-if (!$result.passed -or $result.total_tests -lt 452 -or $result.groups.Count -lt 37) { throw 'Incomplete or failing test suite' }
+if (!$result.passed -or $result.total_tests -lt 460 -or $result.groups.Count -lt 37) { throw 'Incomplete or failing test suite' }
 $unexpected = @($details | Where-Object { $_ -notmatch '^test_convert.py skipped [1-4]$' })
 if ($unexpected.Count) { throw 'Unexpected test skips or failures' }
 if ($skipped) { Write-Output "::warning::$skipped tests skipped. See the job summary for affected groups." }

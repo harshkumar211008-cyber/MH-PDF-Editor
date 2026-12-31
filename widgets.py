@@ -357,6 +357,9 @@ class Home(QWidget):
         privacy.addWidget(lock)
         privacy.addWidget(label("Your files stay on this computer.",13,"#5f6368"))
         privacy.addStretch()
+        self.updates = button("Check for updates","FileDown",window.check_updates,
+                              "Check GitHub and install verified updates for next launch")
+        privacy.addWidget(self.updates)
         col.addLayout(privacy)
         self.refresh()
 

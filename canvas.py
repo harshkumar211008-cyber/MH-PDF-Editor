@@ -1,4 +1,5 @@
 """The page view: continuous scrolling, selection, drawing and typing directly on pages."""
+from bisect import bisect_left
 from collections import Counter, OrderedDict
 from math import ceil, floor, sqrt
 import re
@@ -66,18 +67,23 @@ def render(page, scale):
     scale = min(scale, sqrt(18000000/bounds.get_area()), 12000/max(bounds.width, bounds.height))
     pix = page.get_pixmap(matrix=pdf.Matrix(scale, scale), alpha=False, colorspace=pdf.csRGB)
     image = QImage(pix.samples_mv, pix.width, pix.height, pix.stride, QImage.Format.Format_RGB888)
-    return QPixmap.fromImage(image.copy())
+    return QPixmap.fromImage(image)
 
 
 def shot(source, scale, clip=None):
     """Draw a display list at an exact scale. Returns (pixmap, left, top) in pixels."""
     pix = source.get_pixmap(matrix=pdf.Matrix(scale, scale), alpha=0, colorspace=pdf.csRGB, clip=clip)
     image = QImage(pix.samples_mv, pix.width, pix.height, pix.stride, QImage.Format.Format_RGB888)
-    return QPixmap.fromImage(image.copy()), pix.x, pix.y
+    return QPixmap.fromImage(image), pix.x, pix.y
 
 
 def qrect(box):
     return QRectF(box.x0, box.y0, box.width, box.height)
+
+
+def page_sizes(doc):
+    """Read each displayed rectangle once, including rotation and cropping."""
+    return [(rect.width,rect.height) for rect in (page.rect for page in doc)]
 
 
 class Thumbnails(QStyledItemDelegate):
@@ -127,6 +133,9 @@ class Thumbnails(QStyledItemDelegate):
         p.setFont(font)
         p.drawText(rect.adjusted(0, 133, 0, -5), CENTER, str(i+1))
         p.restore()
+
+
+STYLE_KEYS = {Qt.Key.Key_B:"bold",Qt.Key.Key_I:"italic",Qt.Key.Key_U:"underline"}
 
 
 class InlineText(QTextEdit):
@@ -198,11 +207,17 @@ class InlineText(QTextEdit):
         if self.shown is not None and (e.matches(QKeySequence.StandardKey.Undo) or e.matches(QKeySequence.StandardKey.Redo)):
             self.travel(e.matches(QKeySequence.StandardKey.Undo))
             return
+        if e.modifiers()==Qt.KeyboardModifier.ControlModifier and e.key() in STYLE_KEYS:
+            self.canvas.format_selection(STYLE_KEYS[e.key()])
+            return
         key, field = e.key(), self.canvas.editing["mode"] == "field"
         single = field and not self.canvas.editing["multiline"]
         enter = key in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
         if key == Qt.Key.Key_Escape or (enter and (single or e.modifiers() & Qt.KeyboardModifier.ControlModifier)):
-            self.canvas.finish_text()
+            if not self.canvas.finish_text():
+                return
+            if key == Qt.Key.Key_Escape and self.canvas.tool == "Text":
+                self.canvas.window.select("Hand")
             self.canvas.setFocus()
         elif field and key in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab):
             self.canvas.next_field(-1 if key == Qt.Key.Key_Backtab else 1)
@@ -210,6 +225,9 @@ class InlineText(QTextEdit):
             super().keyPressEvent(e)
 
     def event(self, e):
+        if e.type()==QEvent.Type.ShortcutOverride and e.modifiers()==Qt.KeyboardModifier.ControlModifier and e.key() in STYLE_KEYS:
+            e.accept()
+            return True
         # Tab moves between form fields instead of leaving the page.
         if e.type() == QEvent.Type.ShortcutOverride and (e.matches(QKeySequence.StandardKey.Undo) or e.matches(QKeySequence.StandardKey.Redo)):
             e.accept()
@@ -283,7 +301,7 @@ class Canvas(QWidget):
         doc = self.window.doc.pdf
         if self.stale or len(self.sizes) != len(doc):
             self.stale = False
-            self.sizes = [(page.rect.width, page.rect.height) for page in doc]
+            self.sizes = page_sizes(doc)
         self.across = across = max(1, min(across, len(self.sizes)))
         self.cover = cover and across == 2
         # Reserve the empty left column without creating a selectable blank page.
@@ -295,12 +313,13 @@ class Canvas(QWidget):
         self.scale = scale
         column = max(w for w, _ in self.sizes)*scale
         wide = column*across + GAP*(across-1)
-        top, self.boxes = MARGIN, []
+        top, self.boxes, self.row_bounds = MARGIN, [], []
         for row in rows:
             tall = max(h for _, h in row)*scale
             for n, (w, h) in enumerate(row, start=int(self.cover and not self.boxes)):
                 left = MARGIN + n*(column+GAP) + (column-w*scale)/2
                 self.boxes.append(QRectF(left, top + ((tall-h*scale)/2 if across > 1 else 0), w*scale, h*scale))
+            self.row_bounds.append((top+tall,top,len(self.boxes)-len(row),len(self.boxes)))
             top += tall + GAP
         self.setFixedSize(round(wide+2*MARGIN), round(top-GAP+MARGIN))
         self.fit_editor()
@@ -395,7 +414,22 @@ class Canvas(QWidget):
         return entry[1]
 
     def visible(self, area):
-        return [i for i, box in enumerate(self.boxes) if box.bottom() >= area.top()-4 and box.top() <= area.bottom()+4]
+        if not self.boxes:
+            return []
+        low, high = area.top()-4, area.bottom()+4
+        visible = []
+        # Rows are sorted even when facing pages have very different heights.
+        index = bisect_left(self.row_bounds,(low,))
+        while index < len(self.row_bounds):
+            _,top,start,end = self.row_bounds[index]
+            if top > high:
+                break
+            for i in range(start,end):
+                box = self.boxes[i]
+                if box.bottom() >= low and box.top() <= high:
+                    visible.append(i)
+            index += 1
+        return visible
 
     def details(self, index):
         """Extracted items used for hit testing, loaded once per page."""
@@ -609,6 +643,17 @@ class Canvas(QWidget):
             self.mark([(start, end-start, which) for (start, which), end in zip(runs, [n for n, _ in runs[1:]]+[len(text)])])
         elif mode == "span":
             state["styles"] = [{k: state["span"][k] for k in ("font", "size", "flags", "color")}]
+        if state.get("reopen"):
+            state["styles"],runs = state.pop("reopen")
+            self.mark(runs)
+        elif mode=="item" and meta.get("rich"):
+            offsets = [0]
+            for c in text:
+                offsets.append(offsets[-1]+1+(ord(c)>65535))
+            for start,length,style in meta["rich"]:
+                if 0<=start<start+length<=len(text):
+                    state["styles"].append({"local":style})
+                    self.mark([(offsets[start],offsets[start+length]-offsets[start],len(state["styles"])-1)])
         self.hide_original()
         state["ready"] = True
         self.style_editor()
@@ -702,6 +747,9 @@ class Canvas(QWidget):
         state, meta = self.editing, self.editing["meta"]
         page, look, code, family = None, state.get("look"), None, None
         size, color = meta["size"], objects.hexcolor(meta["color"])
+        if style and "local" in style and state["mode"] in ("new","item"):
+            meta = {**meta,**style["local"]}
+            style = None
         if style and "print" in style and not style["font"]:
             family, latin = lettering.JOINED[lettering.plain(style["name"])]
             shown = [family, {"segoeui": "Segoe UI", "timesnewroman": "Times New Roman"}[latin]]
@@ -729,14 +777,67 @@ class Canvas(QWidget):
             bold, italic = style["bold"], style["italic"]
         else:
             bold, italic = meta["bold"], meta["italic"]
-            if not state.get("scan"):
+            if not state.get("scan") and meta["family"] in FONTS:
                 code = FONTS[meta["family"]][int(bold)+2*int(italic)]
                 family = None if shaped else screenfont.family(code=code)
                 natural = pdf.get_text_length(sample, code, size)
         if family:
             return family, size, False, False, color, natural, sample
-        plain = look or "Arial" if meta["family"] == "Original" else QT_FONTS.get(meta["family"], "Arial")
+        plain = look or "Arial" if meta["family"] == "Original" else QT_FONTS.get(meta["family"], meta["family"])
         return plain, size, bold, italic, color, 0, ""
+
+    def format_selection(self, key):
+        state, editor = self.editing, self.editor
+        if not editor or not editor.textCursor().hasSelection():
+            self.window.notice("Select the letters to format first.")
+            return
+        if state["mode"] not in ("para","item","new") or state.get("scan") or (
+                state["mode"]=="para" and paragraphs.SHAPED.search(editor.toPlainText())):
+            self.window.notice("Selection formatting is unavailable for this text. Use an added text box.")
+            return
+        cursor = editor.textCursor()
+        lo,hi = cursor.selectionStart(),cursor.selectionEnd()
+        pieces = [(max(lo,a),min(hi,a+n),i) for a,n,i in self.runs() if max(lo,a)<min(hi,a+n)]
+        if not pieces:
+            return
+        def active(i):
+            style = state["styles"][i] or {}
+            if state["mode"]=="para":
+                base = paragraphs.restyle(style,paragraphs.changes(state["meta"],state["before"]))
+            else:
+                base = state["meta"]
+            return style.get("local",{}).get(key,base.get(key,False))
+        value = not all(active(i) for _,_,i in pieces)
+        variants, marks = {}, []
+        for start,end,i in pieces:
+            if i not in variants:
+                style = dict(state["styles"][i] or {})
+                style["local"] = {**style.get("local",{}),key:value}
+                variants[i] = len(state["styles"])
+                state["styles"].append(style)
+            marks.append((start,end-start,variants[i]))
+        editor.past.append(editor.snapshot())
+        with QSignalBlocker(editor):
+            self.mark(marks)
+        state["worn"] = {}
+        self.fit_editor()
+        editor.setTextCursor(cursor)
+        editor.shown,editor.future,editor.typing = editor.snapshot(),[],False
+        editor.setFocus()
+
+    def selection_runs(self):
+        # Qt positions count UTF-16 code units. PDF and HTML ranges count characters.
+        offsets = [0]
+        for n,c in enumerate(self.editor.toPlainText()):
+            if ord(c)>65535:
+                offsets.append(n)
+            offsets.append(n+1)
+        runs = []
+        for a,length,i in self.runs():
+            style = self.editing["styles"][i] or {}
+            if style.get("local"):
+                runs.append([offsets[a],offsets[a+length]-offsets[a],style["local"]])
+        return runs
 
     def runs(self):
         """(start, length, style number) of the typed text."""
@@ -832,6 +933,7 @@ class Canvas(QWidget):
             font.setPointSizeF(max(.5, size*self.scale*72/self.logicalDpiY()))
             font.setBold(bold)
             font.setItalic(italic)
+            font.setUnderline((state["styles"][which] or {}).get("local",{}).get("underline",False))
             font.setKerning(False)
             font.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
             font.setStyleStrategy(QFont.StyleStrategy.NoSubpixelAntialias)
@@ -861,7 +963,7 @@ class Canvas(QWidget):
         state = self.editing
         mode, meta, area, zoom = state["mode"], state["meta"], self.area_of(state["index"], state["box"]), self.scale
         if mode == "field":
-            font = QFont(QT_FONTS.get(meta["family"], "Arial"))
+            font = QFont(QT_FONTS.get(meta["family"], meta["family"]))
             font.setPixelSize(max(1, round(meta["size"]*zoom)))
             font.setBold(meta["bold"])
             font.setItalic(meta["italic"])
@@ -981,6 +1083,14 @@ class Canvas(QWidget):
         if self.editing.get("print"):
             styled = self.runs()
             self.editing["marks"] = [next((which//2 for at, length, which in styled if at <= m.start() < at+length), 0) for m in re.finditer(r"\S+", text)]
+        if self.editing["mode"] in ("para","new","item") and not self.editing.get("scan"):
+            rich = self.selection_runs()
+            if self.editing["mode"]=="para":
+                self.editing["rich"] = rich
+            elif rich or "rich" in self.editing["meta"]:
+                self.editing["meta"]["rich"] = rich
+            if rich:
+                self.editing["reopen"] = self.editing["styles"],self.runs()
         state = self.cancel_text()
         result = self.window.apply_text(state, text)
         if result is False:
@@ -1547,6 +1657,8 @@ class Canvas(QWidget):
         self.action = None
         if item and (item[2] or {}).get("kind") == "Text":
             self.edit_item(index, item)
+        elif item and (item[2] or {}).get("kind")=="Table":
+            self.window.table(index,item)
         elif item and item[3] == "Text":
             self.window.annotate(point)
         elif not item:

@@ -1,6 +1,7 @@
 """Desktop tools for document-wide edits, forms and printing."""
 from pathlib import Path
 from math import ceil,sqrt
+from time import monotonic
 import re
 import pymupdf as pdf
 from PySide6.QtCore import Qt, QSize, QRectF, QTimer, QMimeData, QSaveFile, QIODevice
@@ -257,6 +258,33 @@ class FindBar(QWidget):
         text = " ".join(page.get_text("text",clip=around).split())
         return bool(self.finder().search(text))
 
+    @staticmethod
+    def replaced_styles(meta, find, new, starts, only):
+        """Replacement inherits the first letter's style. Move later runs with the text."""
+        original = meta["text"]
+        styles = [None]*len(original)
+        for at,length,style in meta["rich"]:
+            if 0 <= at < at+length <= len(original):
+                styles[at:at+length] = [style]*length
+        shifted, cursor = [], 0
+        for match in find.finditer(original):
+            if starts is not None and match.start() not in starts:
+                continue
+            shifted.extend(styles[cursor:match.start()])
+            shifted.extend([styles[match.start()]]*len(new))
+            cursor = match.end()
+            if only is not None:
+                break
+        shifted.extend(styles[cursor:])
+        runs = []
+        for i,style in enumerate(shifted):
+            if style:
+                if runs and runs[-1][0]+runs[-1][1]==i and runs[-1][2]==style:
+                    runs[-1][1] += 1
+                else:
+                    runs.append([i,1,style])
+        return runs
+
     def replace_marks(self,number,find,new,only=None,selected=None):
         """Replace inside text that was added with this editor."""
         doc,count = self.win.doc.pdf,0
@@ -274,7 +302,10 @@ class FindBar(QWidget):
                 made = len(starts)
             if made:
                 if text.strip():
-                    objects.place(doc,doc[number],xref,box,{"text":text})
+                    update = {"text":text}
+                    if meta.get("rich"):
+                        update["rich"] = self.replaced_styles(meta,find,new,starts if selected is not None else None,only)
+                    objects.place(doc,doc[number],xref,box,update)
                 else:
                     objects.remove(doc,doc[number],xref)
                 count += made
@@ -405,12 +436,17 @@ class FindBar(QWidget):
             self.timer.stop()
             return
         try:
-            page = doc.pdf[self.cursor]
             words = self.query.text().strip()
-            for box in page.search_for(words) or joined.find(page,words):
-                if self.fits(page,box):
-                    self.hits.append((self.cursor,(box*page.rotation_matrix).normalize()))
-            self.cursor += 1
+            # Search several inexpensive pages per timer tick, yielding for input.
+            deadline = monotonic()+.008
+            while self.cursor < len(doc.pdf):
+                page = doc.pdf[self.cursor]
+                for box in page.search_for(words) or joined.find(page,words):
+                    if self.fits(page,box):
+                        self.hits.append((self.cursor,(box*page.rotation_matrix).normalize()))
+                self.cursor += 1
+                if monotonic() >= deadline:
+                    break
             if self.cursor == len(doc.pdf):
                 self.timer.stop()
                 if self.wanted is not None and self.hits:
@@ -1282,6 +1318,7 @@ class Studio(Workflow,Trust):
         col = vbox(frame)
         actions = {
             "Flatten copy":("FileCheck2",self.flatten_form_copy),
+            "Table":("Grid2x2",lambda:self.table()),
             "Fix marks":("CheckCheck",self.fix_marks),
             "Excel tables":("Grid2x2",lambda:self.export(False,"xlsx")),
             "Comments":("MessageSquareText",self.review_comments),

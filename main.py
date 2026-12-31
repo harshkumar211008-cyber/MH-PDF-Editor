@@ -1,5 +1,6 @@
 """MH PDF Editor — local desktop entry point."""
 import sys
+import os
 if __name__=="__main__" and sys.argv[1:2]==["--read-words"]:
     # A reading process: it needs none of the window.
     import reading
@@ -36,7 +37,8 @@ import theme
 
 APP = "MH PDF Editor"
 MOBILE_URL = "https://harshkumar211008-cyber.github.io/MH-PDF-Editor/"
-VERSION = "6.32.0"
+ANDROID_APK = "https://github.com/harshkumar211008-cyber/MH-PDF-Editor/releases/download/v6.36.0/MH-PDF-Editor-Android.apk"
+VERSION = "6.36.1"
 PDFS = "PDF documents (*.pdf)"
 IMAGES = "Images (*.jpg *.jpeg *.png *.bmp *.webp *.tiff *.tif *.heic *.heif)"
 IMAGE_EXTENSIONS = {".jpg",".jpeg",".png",".bmp",".webp",".tiff",".tif",".heic",".heif",".hif"}
@@ -706,10 +708,30 @@ class Window(Studio,QMainWindow):
         self.add_item(index,{"kind":self.canvas.tool},box,self.canvas.data)
 
     def new_text(self,index,point):
-        self.select("Hand")
+        if self.canvas.tool!="Text":
+            self.select("Hand")
         size = self.text_style["size"]
         box = pdf.Rect(point.x(),point.y()-size*.62,point.x()+30,point.y()+size*.63)
         self.canvas.begin_text("new",index,box,self.text_style)
+
+    def table(self,index=None,item=None):
+        from grid_editor import Grid
+        if not self.doc or not self.canvas.finish_text():
+            return
+        index = self.doc.index if index is None else index
+        dialog = Grid(self,item[2] if item else None)
+        if not dialog.exec():
+            return
+        meta = dialog.values()
+        if item:
+            if self.change(lambda:objects.place(self.doc.pdf,self.doc.pdf[index],item[0],item[1],meta)):
+                self.canvas.choose(index,item[0])
+        else:
+            rect = self.doc.pdf[index].rect
+            w = rect.width*.8
+            h = min(rect.height*.8,sum(meta["heights"]))
+            self.add_item(index,meta,(rect.width*.1,rect.height*.1,rect.width*.1+w,rect.height*.1+h))
+        self.notice("Double-click the table to edit its cells. Drag a corner to resize.")
 
     def edit_selected(self):
         item = self.canvas.selected_item()
@@ -921,6 +943,8 @@ class Window(Studio,QMainWindow):
     def apply_paragraph(self,state,text):
         item,index,meta,before = state["item"],state["index"],state["meta"],state["before"]
         change = {} if item["scan"] else paragraphs.changes(meta,before)
+        if state.get("rich"):
+            change["rich"] = state["rich"]
         if item["scan"]:
             item["marks"] = state.get("marks")
         if text.rstrip()==item["text"].rstrip() and not change:
@@ -987,7 +1011,7 @@ class Window(Studio,QMainWindow):
         """Read pictures in other processes while the window keeps working: {key: layer}, or None when cancelled.
         With upright, whole pages lying sideways or upside down are read the right way up."""
         readers = reading.Readers(jobs,language,upright=upright)
-        progress = QProgressDialog("Reading the words. A full page can take 10 to 20 seconds…","Cancel",0,0 if len(jobs)==1 else len(jobs),self)
+        progress = QProgressDialog("Reading the words. Identical scans are read once per batch…","Cancel",0,0 if len(jobs)==1 else len(jobs),self)
         progress.setWindowTitle("Reading the words")
         progress.setWindowModality(Qt.WindowModality.WindowModal)
         progress.setMinimumDuration(400)
@@ -2228,26 +2252,82 @@ class Window(Studio,QMainWindow):
                     return
             self.combine(paths,replace=True,review=all(Path(p).suffix.casefold()==".pdf" for p in paths))
 
+    def check_updates(self,automatic=False):
+        import threading
+        import queue
+        import updates
+        if getattr(self,"checking",False) or getattr(self,"pending_release",None):
+            return
+        self.checking = True
+        control = self.home.updates
+        control.setEnabled(False)
+        control.setText("Checking for updates…")
+        folder = self.data.root
+        result = queue.Queue()
+
+        def worker():
+            try:
+                result.put((updates.check(VERSION,folder),None))
+            except Exception as exc:
+                result.put((None,exc))
+
+        def finish():
+            if result.empty():
+                return
+            poll.stop()
+            poll.deleteLater()
+            self.checking = False
+            version,error = result.get()
+            self.pending_release = version
+            control.setEnabled(not version)
+            control.setText(f"{version} ready · Reopen app" if version else "Check for updates")
+            if error is not None:
+                control.setToolTip(f"Update unavailable ({type(error).__name__}). Check your connection and retry.")
+                if not automatic:
+                    self.error(control.toolTip())
+            elif version:
+                self.notice(f"Version {version} installed. Open it from the Start menu when ready.")
+            elif not automatic:
+                QMessageBox.information(self,APP,f"Version {VERSION} is up to date.")
+
+        poll = QTimer(self)
+        poll.timeout.connect(finish)
+        poll.start(250)
+        threading.Thread(target=worker,daemon=True).start()
+
     def mobile_app(self):
+        from PySide6.QtWidgets import QComboBox
         import codes
         dialog = QDialog(self)
         dialog.setWindowTitle("Mobile app · MH PDF Editor")
         layout = vbox(dialog,(24,18,24,18),10)
         layout.addWidget(label("Get MH PDF Editor on your phone",19,INK,600))
-        layout.addWidget(label("Scan with your phone camera to open the installable web app.",13,MUTED))
-        dialog.qr_bytes = codes.picture(MOBILE_URL)
+        platform = QComboBox()
+        platform.setAccessibleName("Phone type")
+        platform.addItem("Android  ·  Download APK",ANDROID_APK)
+        platform.addItem("iPhone  ·  Install web app",MOBILE_URL)
+        layout.addWidget(platform)
         qr = QLabel()
-        pix = QPixmap()
-        pix.loadFromData(dialog.qr_bytes)
-        qr.setPixmap(pix.scaledToWidth(280,Qt.TransformationMode.FastTransformation))
+        qr.setObjectName("mobileQr")
         qr.setAlignment(CENTER)
-        qr.setAccessibleName("Mobile app QR code")
+        qr.setStyleSheet("background:white;padding:12px;border-radius:10px")
         layout.addWidget(qr)
-        layout.addWidget(label("Android  ·  Chrome menu → Install app or Add to Home screen",13))
-        layout.addWidget(label("iPhone  ·  Safari → Share → Add to Home Screen",13))
-        layout.addWidget(label("Wait for Offline ready before disconnecting.",13,MUTED))
+        instructions = label("",13,INK)
+        layout.addWidget(instructions)
+
+        def show_code(index):
+            dialog.qr_bytes = codes.picture(platform.currentData())
+            pix = QPixmap()
+            pix.loadFromData(dialog.qr_bytes)
+            qr.setPixmap(pix.scaledToWidth(280,Qt.TransformationMode.FastTransformation))
+            qr.setAccessibleName("Android APK QR code" if index==0 else "iPhone web app QR code")
+            instructions.setText("Scan with your Android camera to download the APK.\nOpen the downloaded file and choose Install." if index==0 else
+                                 "Scan with your iPhone camera and open in Safari.\nChoose Share → Add to Home Screen.")
+
+        platform.currentIndexChanged.connect(show_code)
+        show_code(0)
         row = hbox(gap=8)
-        row.addWidget(button("Copy link","Copy",lambda:QApplication.clipboard().setText(MOBILE_URL)))
+        row.addWidget(button("Copy link","Copy",lambda:QApplication.clipboard().setText(platform.currentData())))
         row.addStretch()
         row.addWidget(button("Done","Check",dialog.accept,style="primary"))
         layout.addLayout(row)
@@ -2277,6 +2357,7 @@ class Window(Studio,QMainWindow):
         <p>A whole paragraph is edited at once and its lines flow again. Turn off <b>Whole paragraphs</b> to change one line.
         <b>Ctrl+H</b> opens Find and replace. Choose <b>Replace all</b> to review and select individual matches. Click a picture with <b>Edit text</b> to replace, move, save or delete it.</p>
         <p>Double-click a photo in Hand mode or use <b>Convert &gt; Read scans</b> to recognize words, even on a page with existing text. Click a recognized line with <b>Edit text</b>. When scanned lines overlap, click inside the smaller word box, even on a rotated page. Choose <b>Cancel edit</b> to abandon just the current edit. On tinted scans, longer words and lines can match the surrounding paper and stroke weight. Leave room on the right for longer lines. Click the first recognized line, then <b>Edit more lines</b>. Choose the line count before typing. Centered paragraphs wrap to the original width of each row. Keep one line per row or choose <b>Wrap paragraph</b> to fit the existing rows. Check spacing after saving. Check the result at high zoom before saving. This works for English and Hindi. For a picture on a page, click it and choose Read the words in it.</p>
+        <p>In Edit text or an added text box, select letters before pressing <b>Ctrl+B</b> (bold), <b>Ctrl+I</b> (italic), <b>Ctrl+U</b> (underline) or Delete. Selection formatting is unavailable in scanned text and original paragraphs that require complex shaping. Choose <b>Mobile app</b> on Home for the installation QR code.</p>
         <p><b>Add text</b>, <b>Image</b>, <b>Sign</b>, <b>Stamp</b> and shapes stay movable, even after saving. Click one to move, resize,
         recolor or delete it. Arrow keys nudge it. <b>Edit > Fix marks</b> makes them a permanent part of the page.</p>
         <p><b>Tick</b> puts a tick, cross or dot in the boxes of a printed form. Click a box to tick it, and click the tick to remove it.</p>
@@ -2410,4 +2491,9 @@ if __name__=="__main__":
         if Path(argument).suffix.casefold() in READABLE:
             window.open_path(argument)
     QTimer.singleShot(0,window.offer_recovery)
+    if getattr(sys,"frozen",False) and not os.environ.get("MH_PDF_DATA"):
+        window.update_timer = QTimer(window)
+        window.update_timer.timeout.connect(lambda: window.check_updates(True))
+        window.update_timer.start(6*60*60*1000)
+        QTimer.singleShot(15000,lambda: window.check_updates(True))
     sys.exit(app.exec())

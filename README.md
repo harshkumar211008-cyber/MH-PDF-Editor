@@ -1,8 +1,8 @@
-# MH PDF Editor 6.32
+# MH PDF Editor 6.36
 
 Edit, sign, stamp, fill, combine, convert and protect PDFs on your own computer. No account or internet is needed.
 
-Start it with `MH PDF Editor.exe` in `Versions\6.32.0`. Keep that folder together: the program needs the files beside it.
+Start it with `MH PDF Editor.exe` in `Versions\6.36.1`. Keep that folder together: the program needs the files beside it.
 
 ## The window
 
@@ -23,6 +23,9 @@ Start it with `MH PDF Editor.exe` in `Versions\6.32.0`. Keep that folder togethe
 | Search comments, bookmarks and form values | **Ctrl+Shift+F** or **Ctrl+F > Advanced**. Select the sources, type a phrase and double-click a result. Results cover the first 2,000 matching items across the selected PDFs or current document, one per text block, comment, local bookmark or text/list field. Password fields are skipped. Run OCR first on image-only pages. |
 | Read scans with colored edges | **Convert > Read scans** ignores narrow solid stripes at the top or bottom of the recognition image. The visible page stays intact. Check names and word spacing. |
 | Keep a signed or externally changed original | Press **Ctrl+Shift+S** and choose a separate file. Choosing the current path still checks for outside edits and signature risks. Decline to keep your draft open. |
+| Scan repeated pages | Identical scan images at the same resolution are read once per batch. The cache is discarded when the batch finishes. |
+| Format a selection | In Edit text or an added text box, select letters and press Ctrl+B, Ctrl+I or Ctrl+U. Delete removes selected text. Scans and original complex-script paragraphs do not support these range styles. |
+| Mobile app | Home → Mobile app shows the direct Android APK QR code. Choose iPhone for the Safari web app. Copy link follows the selected platform. |
 | Find and replace | Ctrl+H → **Replace all**. Review each occurrence, uncheck matches to keep and choose **Replace selected**. Ctrl+Z reverses the group. |
 | Read text in photos on a page with existing text | Choose **Convert > Read scans**, then click a recognized line to edit it. You can also double-click a photo in Hand mode and accept the prompt. |
 | Edit a scanned paragraph | Click the first recognized line with **Edit text**, choose **Edit more lines**, then set the number of aligned lines before typing. Keep one line per row or select **Wrap paragraph** to flow text within the selected rows. Centered blocks use the original width of each row. For mixed scripts the editor looks for matching letters on the line to estimate font weight and color. Check the lines and click **Apply**. Undo restores the group. |

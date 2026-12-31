@@ -246,9 +246,23 @@ class WindowTests(EasyTests):
     def test_mobile_install_code(self):
         import codes
         from main import MOBILE_URL
-        from PySide6.QtWidgets import QDialog
+        from PySide6.QtWidgets import QDialog,QComboBox,QLabel,QPushButton,QApplication
+        from widgets import png_bytes
         def inspect(dialog):
             self.assertIn("Mobile",dialog.windowTitle())
+            platform = dialog.findChild(QComboBox)
+            self.assertIsNotNone(platform)
+            qr = dialog.findChild(QLabel,"mobileQr")
+            copy = next(b for b in dialog.findChildren(QPushButton) if b.text().strip()=="Copy link")
+            android = "https://github.com/harshkumar211008-cyber/MH-PDF-Editor/releases/download/v6.36.0/MH-PDF-Editor-Android.apk"
+            self.assertEqual(platform.currentIndex(),0)
+            for index,expected in ((0,android),(1,MOBILE_URL),(0,android),(1,MOBILE_URL)):
+                platform.setCurrentIndex(index)
+                pixels = png_bytes(qr.pixmap().toImage())
+                self.assertEqual(codes.read_picture(pdf.Pixmap(pixels))[0][0],expected)
+                with patch.object(QApplication,"clipboard") as clipboard:
+                    copy.click()
+                    clipboard.return_value.setText.assert_called_once_with(expected)
             data = dialog.qr_bytes
             self.assertEqual(codes.read_picture(pdf.Pixmap(data))[0][0],MOBILE_URL)
             self.assertEqual(MOBILE_URL,"https://harshkumar211008-cyber.github.io/MH-PDF-Editor/")
@@ -256,6 +270,76 @@ class WindowTests(EasyTests):
         with patch.object(QDialog,"exec",inspect):
             self.w.mobile_app()
         self.assertIn("MH PDF Editor",self.w.brand.text())
+
+    def test_selection_style_shortcuts_and_delete(self):
+        self.story()
+        w = self.w
+        w.edit_span(0,find(w.doc.pdf[0],"Closing"))
+        e = w.canvas.editor
+        def select(word):
+            c = e.textCursor()
+            n = e.toPlainText().index(word)
+            c.setPosition(n)
+            c.setPosition(n+len(word),c.MoveMode.KeepAnchor)
+            e.setTextCursor(c)
+        select("line")
+        for key in [Qt.Key.Key_B,Qt.Key.Key_I,Qt.Key.Key_U]:
+            QTest.keyClick(e,key,Qt.KeyboardModifier.ControlModifier)
+        self.assertTrue(e.textCursor().charFormat().fontUnderline())
+        QTest.keyClick(e,Qt.Key.Key_Z,Qt.KeyboardModifier.ControlModifier)
+        QTest.keyClick(e,Qt.Key.Key_Y,Qt.KeyboardModifier.ControlModifier)
+        select("stays ")
+        QTest.keyClick(e,Qt.Key.Key_Delete)
+        self.assertTrue(w.canvas.finish_text())
+        target=self.root/"formatted.pdf"
+        with patch.object(w,"destination",return_value=str(target)):
+            self.assertTrue(w.save_as())
+        with pdf.open(target) as doc:
+            item=find(doc[0],"Closing")
+            self.assertEqual(item["text"],"Closing line here.")
+            for i,c in enumerate(item["chars"]):
+                if c["c"].strip():
+                    self.assertEqual(c["style"]["flags"] & 18,18 if 8<=i<12 else 0)
+            self.assertTrue(doc[0].get_drawings())
+        w.undo.click()
+        self.assertIn("stays",w.doc.pdf[0].get_text())
+
+    def test_selection_style_added_text(self):
+        self.story()
+        w=self.w
+        w.select("Text")
+        QTest.mouseClick(w.canvas,LEFT,pos=self.at(120,450))
+        e=w.canvas.editor
+        e.setPlainText("One two three")
+        c=e.textCursor()
+        c.setPosition(4)
+        c.setPosition(7,c.MoveMode.KeepAnchor)
+        e.setTextCursor(c)
+        w.options.bold.click()
+        QTest.keyClick(e,Qt.Key.Key_I,Qt.KeyboardModifier.ControlModifier)
+        self.assertTrue(w.canvas.finish_text())
+        meta=self.items()[-1][2]
+        self.assertFalse(meta["bold"])
+        self.assertEqual(meta["rich"],[[4,3,{"bold":True,"italic":True}]])
+        with objects.artwork(meta,250,80) as doc:
+            spans=doc[0].get_text("dict")["blocks"][0]["lines"][0]["spans"]
+            self.assertEqual([s["flags"] & 18 for s in spans],[0,18,0])
+
+    def test_style_replacement_offsets(self):
+        import re
+        self.open(pages=1)
+        doc = self.w.doc.pdf
+        objects.add(doc,doc[0],{"kind":"Text","text":"A paid A paid","family":"Helvetica",
+                    "size":12,"bold":False,"italic":False,"color":[0,0,0],
+                    "rich":[[2,4,{"bold":True}],[9,4,{"italic":True}]]},(60,500,260,520))
+        xref,_,meta,_ = self.items()[0]
+        choice = {("mark",xref,meta["text"]):{2}}
+        self.assertEqual(self.w.find.replace_marks(0,re.compile("paid"),"confirmed",selected=choice),1)
+        updated = self.items()[0][2]
+        self.assertEqual(updated["text"],"A confirmed A paid")
+        self.assertEqual(updated["rich"],[[2,9,{"bold":True}],[14,4,{"italic":True}]])
+        self.assertEqual(self.w.find.replace_marks(0,re.compile("confirmed"),""),1)
+        self.assertEqual(self.items()[0][2]["rich"],[[5,4,{"italic":True}]])
 
     def test_one_line_mode_and_bold(self):
         self.story()

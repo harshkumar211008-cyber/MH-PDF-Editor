@@ -18,6 +18,38 @@ class SpreadTests(EasyTests):
     def boxes(self):
         return self.w.canvas.boxes
 
+    def test_large_mixed_layout_viewport(self):
+        import pymupdf as pdf
+        from PySide6.QtCore import QRectF
+        path = self.root/"layout.pdf"
+        with pdf.open() as doc:
+            for i in range(256):
+                doc.new_page(width=300+i%3*60,height=150 if i%3 else 790).set_rotation(90 if i%5==0 else 0)
+            doc.save(path)
+        self.w.open_path(path)
+        c = self.w.canvas
+        class Counted(list):
+            visits = 0
+            def __iter__(self):
+                for b in super().__iter__():
+                    self.visits += 1
+                    yield b
+            def __getitem__(self,i):
+                self.visits += 1
+                return super().__getitem__(i)
+        for across,cover in ((1,False),(2,False),(2,True)):
+            c.refresh(1.1,across,cover)
+            boxes = c.boxes
+            for y in [0,400,1200,boxes[120].bottom()+4,boxes[-1].bottom(),boxes[-1].bottom()+50]:
+                area = QRectF(0,y,810,300)
+                expected = [i for i,b in enumerate(boxes) if b.bottom()>=y-4 and b.top()<=y+304]
+                c.boxes = Counted(boxes)
+                try:
+                    self.assertEqual(c.visible(area),expected)
+                    self.assertLess(c.boxes.visits,40)
+                finally:
+                    c.boxes = boxes
+
     def test_pages_in_rows_of_two(self):
         self.open(pages=5)
         self.w.two_pages()
