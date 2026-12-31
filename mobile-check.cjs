@@ -3,11 +3,13 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 fs.mkdirSync('.qa',{recursive:true});
 const out=fs.mkdtempSync(path.resolve('.qa/mobile-')),root=path.resolve('docs');
+let upgrade=false;
 const server=http.createServer((req,res)=>{
   const key=req.url==='/'?'index.html':req.url.slice(1);
   const file=path.resolve(root,key);
   if(!file.startsWith(root+path.sep)||!fs.existsSync(file)){res.writeHead(404);res.end();return}
   res.setHeader('Content-Type',({'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','.png':'image/png','.webmanifest':'application/manifest+json'})[path.extname(file)]||'text/plain');
+  if(key==='sw.js'&&upgrade)return res.end(fs.readFileSync(file,'utf8').replace('mh-editor-mobile-','mh-editor-mobile-test-'));
   res.end(fs.readFileSync(file));
 });
 (async()=>{
@@ -126,6 +128,21 @@ const server=http.createServer((req,res)=>{
         assert.deepEqual(info,[400,600,90,'Delhi','Keep searchable']);
       }
       await shot('compress');await tap('back');
+    }
+    if(!process.env.MOBILE_URL){
+      await ctx.setOffline(false);await tap('sample');await p.waitForSelector('#ink:visible');
+      await tap('text');await p.tap('#ink',{position:{x:60,y:250}});await p.fill('#entry','Keep draft');
+      upgrade=true;
+      await p.evaluate(async()=>{
+        const reg=await navigator.serviceWorker.ready;
+        const changed=new Promise(resolve=>navigator.serviceWorker.addEventListener('controllerchange',()=>resolve(true),{once:true}));
+        await reg.update();await changed;
+      });
+      assert.equal(await p.inputValue('#entry'),'Keep draft');
+      await tap('discardText');
+      await Promise.all([p.waitForEvent('load'),tap('close')]);
+      await p.waitForSelector('#home:visible');
+      assert(await p.evaluate(async()=>(await caches.keys()).some(k=>k.startsWith('mh-editor-mobile-test-'))));
     }
     assert.deepEqual(errors,[]);console.log('Offline phone checks passed');
   }finally{await browser.close();server.close()}

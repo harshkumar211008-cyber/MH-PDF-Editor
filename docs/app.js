@@ -19,9 +19,30 @@ function ask(title,desc,ok='Done'){
   return new Promise(resolve=>modal.onclose=()=>resolve(modal.returnValue==='ok'));
 }
 $('install').onclick=$('help').onclick=()=>ask('Keep MH on your phone','iPhone • Open in Safari, tap Share, then Add to Home Screen.\n\nAndroid • Open in Chrome, tap ⋮ and choose Install app or Add to Home screen.\n\nWait for “Offline ready” before disconnecting. Save a copy before leaving. Files stay in memory while you edit.');
+let updateReady=false;
+function applyWhenHome(){
+  if(updateReady&&!doc&&!$('home').inert&&!document.querySelector('dialog[open]'))location.reload();
+}
 if('serviceWorker' in navigator){
-  navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{
+  let controlled=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+    if(controlled){
+      updateReady=true;
+      toast('Update ready. It will load when you return home.');
+      applyWhenHome();
+    }
+    controlled=true;
+  });
+  for(const d of document.querySelectorAll('dialog'))d.addEventListener('close',applyWhenHome);
+  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).then(async registration=>{
+    await navigator.serviceWorker.ready;
     $('status').lastChild.textContent='Offline ready';
+    const check=()=>{
+      if(navigator.onLine&&!document.hidden)registration.update().catch(e=>console.warn('Update check deferred',e.message));
+    };
+    document.addEventListener('visibilitychange',check);
+    window.addEventListener('online',check);
+    setInterval(check,30*60*1000);
   }).catch(()=>toast('Offline setup unavailable. Stay connected to reopen.'));
 }
 async function loadPDF(bytes){
@@ -356,7 +377,7 @@ async function start(bytes,name){
 $('close').onclick=async()=>{
   if(dirty&&!await ask('Close this PDF?','Any changes you haven’t saved will be lost.','Discard'))return;
   ++serial;doc.destroy();doc=original=view=stroke=null;dirty=false;actions=[];future=[];
-  $('editor').hidden=true;$('home').hidden=false;$('toast').hidden=true;
+  $('editor').hidden=true;$('home').hidden=false;$('toast').hidden=true;applyWhenHome();
 };
 window.onbeforeunload=e=>{if(dirty||draft){e.preventDefault();e.returnValue=''}};
 $('open').onclick=()=>$('file').click();
