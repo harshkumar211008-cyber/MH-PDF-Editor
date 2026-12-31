@@ -92,7 +92,7 @@ const server=http.createServer((req,res)=>{
     },fs.readFileSync(changed,'base64'));
     assert(content.includes('Updated heading')&&content.includes('Hello mobile')&&!content.includes('Make your first edit'));
     await p.evaluate(()=>window.print=()=>window.printCount=document.querySelectorAll('#printPages canvas').length);
-    await tap('print');await tap('systemPrint');await p.waitForFunction(()=>window.printCount===2);
+    await tap('print');await shot('printing');await tap('systemPrint');await p.waitForFunction(()=>window.printCount===2);
     await p.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
     await p.evaluate(()=>{
       window.jobs=[];window.usbEnd=0;
@@ -176,6 +176,39 @@ const server=http.createServer((req,res)=>{
       }
       await shot('compress');await tap('back');
     }
+    const photo=await p.evaluate(()=>{
+      const c=document.createElement('canvas');c.width=740;c.height=900;
+      const g=c.getContext('2d');g.fillStyle='#393939';g.fillRect(0,0,740,900);
+      g.beginPath();g.moveTo(97,90);g.lineTo(620,60);g.lineTo(670,800);g.lineTo(60,830);g.closePath();
+      g.fillStyle='#ddd';g.fill();g.fillStyle='#222';g.font='bold 45px Arial';g.translate(160,240);g.rotate(-.055);g.fillText('Scan check',0,0);
+      return c.toDataURL().split(',')[1];
+    });
+    await tap('scan');
+    for(let i=0;i<2;i++){
+      await p.setInputFiles('#camera',{name:'scan.png',mimeType:'image/png',buffer:Buffer.from(photo,'base64')});
+      await p.waitForSelector('#keepScan:enabled');
+      assert((await p.textContent('#scanStatus')).includes('Corners detected'));
+      if(!i)await shot('crop');
+      await tap('keepScan');await p.waitForSelector('#keepScan:disabled');
+    }
+    await tap('finishScan');await p.waitForSelector('#ink:visible');
+    assert.equal(await p.textContent('#page'),'1 / 2');
+    const clean=await p.evaluate(()=>{
+      const c=document.querySelector('#paper'),g=c.getContext('2d');
+      const pixels=g.getImageData(0,0,c.width,c.height).data;
+      let dark=0,edges=0;
+      for(let i=0;i<pixels.length;i+=4){
+        if(pixels[i]<100){
+          dark++;
+          const x=(i/4)%c.width,y=Math.floor(i/4/c.width);
+          if(x<8||x>=c.width-8||y<8||y>=c.height-8)edges++;
+        }
+      }
+      return [c.width/c.height,dark,edges];
+    });
+    assert(Math.abs(clean[0]-210/297)<.003);
+    assert(clean[1]>400&&clean[1]<25000&&clean[2]<100);
+    await shot('scan');await save('save','scan.pdf');await tap('close');
     if(!process.env.MOBILE_URL){
       await ctx.setOffline(false);await tap('sample');await p.waitForSelector('#ink:visible');
       await tap('text');await p.tap('#ink',{position:{x:60,y:250}});await p.fill('#entry','Keep draft');

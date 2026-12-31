@@ -63,3 +63,13 @@ dialog::backdrop{background:#14203866}textarea,select,input:not([type=range]){wi
 #grid input{min-width:0;border-radius:0;padding:9px;font-size:16px}
 #tableEditor #shade{width:auto}#tableEditor{padding:16px}
 #editor nav button{min-width:0}
+
+#scan{margin-top:12px;justify-content:flex-start;padding:0 16px;background:white;border:1px solid #e7e2df}
+#scan small{margin-left:auto;color:#677182}
+#scanner{padding:16px}
+#scanner p{margin:6px 0;font-size:14px}
+#scanner select{padding:8px 4px;font-size:16px}
+#scanSize{max-width:90px}
+#crop{margin:8px auto;touch-action:none;width:auto;height:auto;max-width:100%;max-height:34dvh}
+#scanStrip{display:flex;gap:8px;overflow:auto}
+#scanStrip canvas{height:72px;width:auto;border:1px solid #ddd;margin-top:8px}

@@ -38,6 +38,7 @@
 <button class="primary" id="open" data-i="FolderOpen">Open PDF</button>
 <input type="file" id="file" accept="application/pdf,.pdf" hidden>
 <div class="choices"><button id="blank" data-i="FilePlus2">Blank page</button><button id="sample" data-i="FileText">Try a sample</button></div>
+<button id="scan" data-i="FilePlus2">Scan to PDF <small>Camera</small></button>
 <button id="combine" data-i="FilePlus2">Merge PDFs <small>Choose pages</small></button>
 <button id="compress" data-i="FileDown">Resize & compress <small>KB / MB</small></button>
 <input id="media" type="file"  hidden></section>
@@ -53,6 +54,17 @@
 <div class="pager"><button id="prev" data-i="ChevronLeft" aria-label="Previous page"></button><span id="page"></span><button id="next" data-i="ChevronRight" aria-label="Next page"></button><i></i><button id="out" data-i="Minus" aria-label="Zoom out"></button><button id="fit">Fit</button><button id="in" data-i="Plus" aria-label="Zoom in"></button></div>
 <nav><button id="move" data-i="Hand">View</button><button id="text" data-i="Type">Add text</button><button id="edit" data-i="FileText">Edit text</button><button id="pen" data-i="Signature">Draw / sign</button><button id="mark" data-i="Highlighter">Highlight</button><button id="table" data-i="FilePlus2">Table</button><button id="rotate" data-i="RotateCw">Rotate</button></nav>
 </main>
+<dialog id="scanner"><h2>Scan to PDF</h2>
+<p id="scanStatus" role="status">Use a darker surface and keep all four corners visible.</p>
+<input hidden type="file" accept="image/*" capture="environment" id="camera"><input hidden type="file" accept="image/*" id="photo">
+<div class="choices"><button id="take" class="primary">Take photo</button><button id="pickPhoto">From photos</button></div>
+<canvas hidden id="crop"></canvas>
+<div id="scanStrip"></div>
+<div class="choices"><select id="scanSize" aria-label="Paper size"><option value="a4">A4</option><option value="letter">Letter</option></select>
+<select id="filterScan" aria-label="Cleanup"><option value="mono">Black &amp; white</option><option value="color">Clean color</option><option value="original">Original</option></select></div>
+<div class="choices"><button id="fullScan">Full image</button><button id="keepScan" class="primary">Keep page</button></div>
+<button id="removeScan">Remove last page</button>
+<div class="choices"><button id="scanBack">Cancel</button><button id="finishScan" class="primary">Create PDF</button></div></dialog>
 <dialog id="tableEditor"><h2>Table</h2><div id="gridSize"></div>
 <div class="choices"><button id="addRow">+ Row</button><button id="dropRow">− Row</button></div>
 <div class="choices"><button id="addCol">+ Column</button><button id="dropCol">− Column</button></div>

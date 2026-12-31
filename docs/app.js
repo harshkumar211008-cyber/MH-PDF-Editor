@@ -1,3 +1,4 @@
+import {setup} from './scan.js';
 import icons from './icons.js';
 // The service worker caches both engines, but the home screen doesn't parse them.
 async function writer(){
@@ -339,6 +340,9 @@ function finishText(){
   if(!view)return false;
   const {x,y,item,previous,size,ink:shade}=draft,value=entry.value.trimEnd();
   if(item){
+    if(item.str!==value&&items.filter(other=>other.str===item.str).length>1){
+      toast('Multiple identical text runs. Cancel and use a unique line.');return false;
+    }
     if(item.str===value){cancelText();return true}
     if(!/^[ -~]*$/.test(value)){toast('Use a single line of basic Latin text for this font.');return false}
     const old=item.str;
@@ -511,6 +515,11 @@ $('close').onclick=async()=>{
   $('editor').hidden=true;$('home').hidden=false;$('toast').hidden=true;applyWhenHome();
 };
 window.onbeforeunload=e=>{if(dirty||draft){e.preventDefault();e.returnValue=''}};
+setup(writer,async(bytes,name)=>{
+  await start(bytes,name);
+  if(!doc)throw Error('Cannot display scan');
+  dirty=true;
+});
 $('open').onclick=()=>$('file').click();
 $('file').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
