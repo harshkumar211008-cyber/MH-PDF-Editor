@@ -243,10 +243,10 @@ $('media').onchange=e=>{
        /^image\/(jpeg|png|webp)$/.test(media.type)?'image':'ZIP';
   resetOutput();
   $('about').textContent=media.name+' · '+sizeOf(media.size)+'\n'+(kind==='PDF'?
-    'Creates an image-only PDF. Text search, links, forms and digital signatures will be lost in the copy.':
-    kind==='image'?'Quality and dimensions adjust to fit. Transparent areas become white.':
+    'Keeps PDF text, forms and page layout. Photo quality may decrease. Changes can invalidate digital signatures.':
+    kind==='image'?'Quality and dimensions adjust to fit. JPEG and PDF use a white background.':
     'Lossless ZIP keeps your original file intact. A smaller size isn’t always possible.');
-  $('format').disabled=kind!=='image';$('format').value=kind==='image'?'JPEG':kind;
+  $('format').disabled=kind!=='image';$('format').value=kind==='image'?({'image/png':'PNG','image/webp':'WebP'}[media.type]||'JPEG'):kind;
   $('format').lastElementChild.disabled=kind!=='ZIP';
   $('shrink').showModal();
 };
@@ -273,39 +273,83 @@ async function zip(file){
   const index=new Blob([header([0x02014b50,4],[20,2]),info,new Uint8Array(14),name]);
   return new Blob([local,index,header([0x06054b50,4],[0,4],[1,2],[1,2],[index.size,4],[local.size,4],[0,2])],{type:'application/zip'});
 }
+// Rewrite only simple RGB image streams. Keep page content, fields and geometry.
+async function smallerPDF(file,limit,id){
+  const {PDFDocument,PDFName,PDFRawStream,decodePDFRawStream}=await writer();
+  const out=await PDFDocument.load(await file.arrayBuffer(),{updateMetadata:false});
+  if(file.size<=limit)return file;
+  const name=s=>PDFName.of(s),images=[];
+  for(const [ref,obj] of out.context.enumerateIndirectObjects()){
+    if(!(obj instanceof PDFRawStream))continue;
+    const get=k=>obj.dict.lookup(name(k))?.toString();
+    const filter=get('Filter'),w=+get('Width'),h=+get('Height');
+    if(get('Subtype')!=='/Image'||get('ColorSpace')!=='/DeviceRGB'||get('BitsPerComponent')!=='8'||
+       !['/DCTDecode','/FlateDecode'].includes(filter)||!(w*h>0&&w*h<=16000000)||
+       ['Mask','SMask','Decode','DecodeParms','ImageMask','Alternates'].some(k=>get(k)))continue;
+    images.push({ref,obj,w,h,filter});
+  }
+  let best=file;
+  const canvas=document.createElement('canvas'),g=canvas.getContext('2d');
+  for(let i=0;i<=5;i++){
+    if(id!==job)return;
+    if(i){
+      const factor=Math.min(1,Math.sqrt(limit/file.size)*2)*.78**(i-1);
+      for(const {ref,obj,w,h,filter} of images){
+        if(id!==job)return;
+        $('result').textContent='Optimizing photos · '+i+' / 5';
+        let bitmap;
+        if(filter==='/DCTDecode')bitmap=await createImageBitmap(new Blob([obj.contents],{type:'image/jpeg'}),{imageOrientation:'none'});
+        else{
+          const bytes=decodePDFRawStream(obj).decode();
+          if(bytes.length!==w*h*3)continue;
+          const raw=new ImageData(w,h);
+          for(let j=0,k=0;j<bytes.length;j+=3,k+=4){
+            raw.data[k]=bytes[j];raw.data[k+1]=bytes[j+1];raw.data[k+2]=bytes[j+2];raw.data[k+3]=255;
+          }
+          bitmap=await createImageBitmap(raw);
+        }
+        canvas.width=Math.max(1,Math.round(w*factor));canvas.height=Math.max(1,Math.round(h*factor));
+        g.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+        const blob=await new Promise(r=>canvas.toBlob(r,'image/jpeg',.94-i*.11));
+        if(!blob||blob.size>=out.context.lookup(ref).contents.length)continue;
+        const dict=obj.dict.clone();
+        dict.set(name('Filter'),name('DCTDecode'));
+        dict.set(name('Width'),out.context.obj(canvas.width));dict.set(name('Height'),out.context.obj(canvas.height));
+        out.context.assign(ref,PDFRawStream.of(dict,new Uint8Array(await blob.arrayBuffer())));
+      }
+    }
+    const copy=new Blob([await out.save({updateFieldAppearances:false})],{type:'application/pdf'});
+    if(copy.size<best.size)best=copy;
+    if(best.size<=limit||!images.length)break;
+  }
+  return best;
+}
 async function compress(file,limit,format,id){
+  if(kind==='PDF')return smallerPDF(file,limit,id);
   if(kind==='ZIP')return zip(file);
-  const isPdf=kind==='PDF',asPdf=format==='PDF';
+  const asPdf=format==='PDF';
   const {PDFDocument}=asPdf?await writer():{};
   let source;
   try{
-    source=isPdf?await loadPDF(new Uint8Array(await file.arrayBuffer())):await createImageBitmap(file);
-    const pages=isPdf?source.numPages:1;
-    if(pages>60)throw Error('Choose up to 60 pages for mobile compression.');
+    source=await createImageBitmap(file);
     const canvas=document.createElement('canvas'),g=canvas.getContext('2d');
     let edge=2400,q=.92,best;
     for(let i=0;i<9;i++){
       const out=asPdf?await PDFDocument.create():null;
       let blob;
-      for(let n=1;n<=pages;n++){
-        if(id!==job)return;
-        $('result').textContent='Optimizing · '+(i+1)+' / 9'+(isPdf?' · Page '+n+' / '+pages:'');
-        const page=isPdf?await source.getPage(n):source;
-        const {width,height}=isPdf?page.getViewport({scale:1}):page;
-        const scale=Math.min(isPdf?3:1,edge/Math.max(width,height));
-        canvas.width=Math.max(1,Math.round(width*scale));canvas.height=Math.max(1,Math.round(height*scale));
-        g.fillStyle='white';g.fillRect(0,0,canvas.width,canvas.height);
-        if(isPdf){
-          await page.render({canvasContext:g,viewport:page.getViewport({scale})}).promise;
-          page.cleanup();
-        }else g.drawImage(page,0,0,canvas.width,canvas.height);
-        const mime='image/'+(asPdf?'jpeg':format.toLowerCase());
-        blob=await new Promise(r=>canvas.toBlob(r,mime,q));
-        if(!blob||blob.type!==mime)throw Error('This format is unavailable. Try JPEG.');
-        if(asPdf){
-          const image=await out.embedJpg(await blob.arrayBuffer());
-          out.addPage([width,height]).drawImage(image,{x:0,y:0,width,height});
-        }
+      if(id!==job)return;
+      $('result').textContent='Optimizing · '+(i+1)+' / 9';
+      const {width,height}=source;
+      const scale=Math.min(1,edge/Math.max(width,height));
+      canvas.width=Math.max(1,Math.round(width*scale));canvas.height=Math.max(1,Math.round(height*scale));
+      if(asPdf||format==='JPEG'){g.fillStyle='white';g.fillRect(0,0,canvas.width,canvas.height)}
+      g.drawImage(source,0,0,canvas.width,canvas.height);
+      const mime='image/'+(asPdf?'jpeg':format.toLowerCase());
+      blob=await new Promise(r=>canvas.toBlob(r,mime,q));
+      if(!blob||blob.type!==mime)throw Error('This format is unavailable. Try JPEG.');
+      if(asPdf){
+        const image=await out.embedJpg(await blob.arrayBuffer());
+        out.addPage([width,height]).drawImage(image,{x:0,y:0,width,height});
       }
       if(asPdf)blob=new Blob([await out.save()],{type:'application/pdf'});
       if(!best||blob.size<best.size)best=blob;
@@ -314,7 +358,7 @@ async function compress(file,limit,format,id){
       q=Math.max(.32,q-.09);
     }
     return best;
-  }finally{if(isPdf)await source?.destroy();else source?.close()}
+  }finally{source?.close()}
 }
 $('run').onclick=async()=>{
   resetOutput();

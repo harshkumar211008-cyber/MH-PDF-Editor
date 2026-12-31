@@ -71,7 +71,20 @@ const server=http.createServer((req,res)=>{
     for(const n of [1,2])await p.locator('#list label').nth(n).tap();
     await shot('merge');await tap('join');await p.waitForSelector('#ink:visible');
     await save('save','merged.pdf');await tap('close');
-    for(const [input,format,unit,limit] of [['home.png','JPEG','KB',30],['home.png','PDF','MB',.1],['merged.pdf','PDF','KB',100],['sample.txt','ZIP','KB',5]]){
+    const fixture=await p.evaluate(async()=>{
+      const d=await PDFLib.PDFDocument.create(),page=d.addPage([400,600]);
+      const c=document.createElement('canvas');c.width=1200;c.height=900;
+      const g=c.getContext('2d'),pixels=g.createImageData(1200,900);
+      for(let i=0;i<pixels.data.length;i++)pixels.data[i]=i%4===3?255:i*31%251;
+      g.putImageData(pixels,0,0);
+      page.drawImage(await d.embedJpg(c.toDataURL('image/jpeg',.97)),{x:0,y:100,width:400,height:300});
+      page.drawText('Keep searchable',{x:40,y:500});
+      const field=d.getForm().createTextField('city');field.addToPage(page);field.setText('Delhi');
+      page.setRotation(PDFLib.degrees(90));
+      return await d.saveAsBase64();
+    });
+    fs.writeFileSync(path.join(out,'photo.pdf'),Buffer.from(fixture,'base64'));
+    for(const [input,format,unit,limit] of [['photo.pdf','PDF','KB',100],['home.png','JPEG','KB',30],['home.png','PDF','MB',.1],['merged.pdf','PDF','KB',100],['sample.txt','ZIP','KB',5]]){
       if(input==='sample.txt')fs.writeFileSync(path.join(out,input),'Generated text '.repeat(500));
       await p.setInputFiles('#media',path.join(out,input));
       if(await p.isEnabled('#format'))await p.selectOption('#format',format);
@@ -84,6 +97,17 @@ const server=http.createServer((req,res)=>{
       const name=input+'.'+format.toLowerCase();
       const bytes=fs.statSync(await save('download',name)).size;
       console.log(name,bytes);assert(bytes<=limit*(unit==='KB'?1e3:1e6));
+      if(input==='photo.pdf'){
+        assert(fs.statSync(path.join(out,input)).size>100000);
+        const info=await p.evaluate(async encoded=>{
+          const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
+          const d=await PDFLib.PDFDocument.load(bytes),page=d.getPage(0);
+          const js=await import('./vendor/pdf.mjs'),pdf=await js.getDocument({data:bytes}).promise;
+          const text=await (await pdf.getPage(1)).getTextContent();
+          return [page.getWidth(),page.getHeight(),page.getRotation().angle,d.getForm().getTextField('city').getText(),text.items[0].str];
+        },fs.readFileSync(path.join(out,name),'base64'));
+        assert.deepEqual(info,[400,600,90,'Delhi','Keep searchable']);
+      }
       await shot('compress');await tap('back');
     }
     assert.deepEqual(errors,[]);console.log('Offline phone checks passed');
