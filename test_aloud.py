@@ -8,6 +8,7 @@ import time
 import unittest
 from unittest.mock import patch
 
+from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 
 import pymupdf as pdf
@@ -278,10 +279,20 @@ class ReadAloudWindowTests(EasyTests):
 
     def test_changing_the_file_stops_reading(self):
         self.open(pages=30)
+        # Watch immediately after the real UI highlight slot. If the GUI was
+        # busy, a polling interval can drain every word and the finish event.
+        observed = []
+        def rotate_on_word(position):
+            if not observed and self.w.canvas.said:
+                observed.append((self.w.canvas.said,self.w.read_bar.reading))
+                self.w.rotate()
+        self.w.read_bar.speaker.said.connect(rotate_on_word,Qt.ConnectionType.QueuedConnection)
         self.w.read_aloud()
-        self.assertTrue(wait_for(lambda: self.w.canvas.said))
-        self.w.rotate()
+        self.assertTrue(wait_for(lambda: observed))
+        self.assertTrue(observed[0][0])
+        self.assertTrue(observed[0][1])
         self.assertFalse(self.w.read_bar.reading)
+        self.assertIsNone(self.w.canvas.said)
         self.assertIn("Reading stopped", self.w.status.text())
 
     def test_speed_goes_on_from_the_same_word(self):
