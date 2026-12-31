@@ -8,6 +8,9 @@ permissions:
 jobs:
   android:
     runs-on: ubuntu-latest
+    env:
+      ANDROID_AVD_HOME: /tmp/mh-avd
+      ANDROID_USER_HOME: /tmp/mh-android
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
@@ -25,7 +28,10 @@ jobs:
           curl -fsSLo /tmp/box.zip https://repo.maven.apache.org/maven2/com/tom-roush/pdfbox-android/2.0.27.0/pdfbox-android-2.0.27.0.aar
           echo '30277f879cfd571db2a137582c95516a0d4ea6778e945519bc58ca93d57d88c7  /tmp/box.zip' | sha256sum -c -
           unzip -q /tmp/box.zip -d /tmp/box
-          echo no | avdmanager create avd -n mh -k 'system-images;android-30;google_apis;x86_64' --device pixel_4
+          mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME"
+          echo no | avdmanager create avd -n mh -k 'system-images;android-30;google_apis;x86_64' --device pixel_4 -p /tmp/mh-avd/mh.avd
+          test -s "$ANDROID_AVD_HOME/mh.ini" || { find /tmp/mh-avd /tmp/mh-android "$HOME/.android" -name mh.ini; exit 1; }
+          "$ANDROID_HOME/emulator/emulator" -list-avds
 
       - name: Compile and run generated PDF scenarios
         run: |
@@ -43,6 +49,7 @@ jobs:
             pwsh -File android/build.ps1 -Tools "$tools" -Platform "$ANDROID_HOME/platforms/android-35/android.jar" -Box /tmp/box -Dest /tmp/$variant
           done
           keytool -genkeypair -keystore /tmp/test.p12 -storepass android -keypass android -alias test -keyalg RSA -validity 30 -dname 'CN=QA'
+          kill -0 "$emu"
           timeout 120 adb wait-for-device || { tail /tmp/emulator.log; exit 1; }
           adb devices
           timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
