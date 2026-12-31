@@ -1,4 +1,4 @@
-const cacheName='mh-editor-mobile-5';
+const cacheName='mh-editor-mobile-6';
 const files=['./','./index.html','./style.css','./app.js','./scan.js','./usb.js','./icons.js','./manifest.webmanifest','./icon.png','./logo.png','./logo-inverse.png','./symbol.png','./vendor/lib.js','./vendor/pdf.mjs','./vendor/worker.mjs'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(cacheName).then(c=>c.addAll(files.map(path=>new Request(path,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{

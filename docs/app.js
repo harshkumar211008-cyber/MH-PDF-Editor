@@ -19,7 +19,7 @@ function ask(title,desc,ok='Done'){
   const modal=$('modal');modal.returnValue='';modal.showModal();
   return new Promise(resolve=>modal.onclose=()=>resolve(modal.returnValue==='ok'));
 }
-$('install').onclick=$('help').onclick=()=>ask('Keep MH on your phone','iPhone • Open in Safari, tap Share, then Add to Home Screen.\n\nAndroid • Open in Chrome, tap ⋮ and choose Install app or Add to Home screen.\n\nWait for “Offline ready” before disconnecting. Save a copy before leaving. Files stay in memory while you edit.');
+$('install').onclick=$('help').onclick=()=>ask('Keep MH on your phone','iPhone • Open in Safari, tap Share, then Add to Home Screen.\n\nAndroid • Choose Download Android app on Home for the native APK. You can also keep using this browser version.\n\nWait for “Offline ready” before disconnecting. Save a copy before leaving. Files stay in memory while you edit.');
 let updateReady=false;
 function applyWhenHome(){
   if(updateReady&&!doc&&!$('home').inert&&!document.querySelector('dialog[open]'))location.reload();

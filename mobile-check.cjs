@@ -45,6 +45,7 @@ const server=http.createServer((req,res)=>{
       await shot(scheme);
     }
     assert(await p.evaluate(()=>!performance.getEntriesByType('resource').some(e=>e.name.endsWith('/vendor/pdf.mjs')||e.name.endsWith('/vendor/lib.js'))));
+    assert((await p.getAttribute('#androidApp','href')).endsWith('/MH-PDF-Editor-Android.apk'));
     await shot('home');await tap('sample');await p.waitForSelector('#ink:visible');
     await shot('editor');
     const client=await ctx.newCDPSession(p);

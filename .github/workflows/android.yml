@@ -54,6 +54,28 @@ jobs:
           adb devices
           timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
           adb shell input keyevent 82
+          curl -fLsS -o /tmp/published.apk https://github.com/harshkumar211008-cyber/MH-PDF-Editor/releases/download/v6.36.0/MH-PDF-Editor-Android.apk
+          echo '776ba417c302240aaffdf6272b78d912ecd4a5208be7cf53ea21323edaa0ef86  /tmp/published.apk' | sha256sum -c -
+          "$tools/apksigner" verify /tmp/published.apk
+          adb install /tmp/published.apk
+          adb shell am start -W -n com.mh.pdfeditor/.Main
+          sleep 2
+          adb exec-out screencap -p > /tmp/android-home.png
+          adb shell uiautomator dump /sdcard/published.xml
+          adb shell cat /sdcard/published.xml > /tmp/published.xml
+          python3 - <<'PY'
+          import re, subprocess, xml.etree.ElementTree as ET
+          button = next(n for n in ET.parse('/tmp/published.xml').iter('node') if n.get('text') == 'Try a sample')
+          x,y,u,v = map(int,re.findall(r'\d+',button.get('bounds')))
+          subprocess.run(['adb','shell','input','tap',str((x+u)//2),str((y+v)//2)],check=True)
+          PY
+          sleep 4
+          adb shell uiautomator dump /sdcard/editor.xml
+          adb shell cat /sdcard/editor.xml > /tmp/editor.xml
+          grep -q 'Save copy' /tmp/editor.xml
+          grep -q '1 / 1' /tmp/editor.xml
+          adb exec-out screencap -p > /tmp/android-editor.png
+          adb uninstall com.mh.pdfeditor
           for variant in release checks; do
             "$tools/apksigner" sign --ks /tmp/test.p12 --ks-pass pass:android /tmp/$variant/unsigned.apk
             timeout 60 adb install -r /tmp/$variant/unsigned.apk
@@ -66,3 +88,9 @@ jobs:
           done
           timeout 180 adb shell am instrument -w com.mh.pdfeditor/.Checks | tee /tmp/results
           grep -q MH_NATIVE_PASS /tmp/results || { adb logcat -d -s AndroidRuntime:E MH_TEST:E MHPDF:W; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-synthetic-previews
+          path: /tmp/android-*.png
+          retention-days: 7
