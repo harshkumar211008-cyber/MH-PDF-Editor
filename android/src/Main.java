@@ -91,8 +91,7 @@ public final class Main extends Activity {
         reset();data=null;dirty=false;page=count=0;past.clear();future.clear();paper=null;stage=null;
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
         LinearLayout box=col();box.setGravity(Gravity.CENTER);box.setPadding(dp(22),dp(18),dp(22),dp(18));
-        ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.logo);logo.setContentDescription("MH PDF Editor");
-        box.addView(logo,dp(216),dp(64));
+        box.addView(new Brand(this,intro),dp(238),dp(84));
         TextView title=label("Your documents",28,true);title.setPadding(0,dp(16),0,dp(4));box.addView(title);
         box.addView(label("Private editing on this device",15,false));box.addView(status);
         tile(box,"Open PDF",true,()->pick(OPEN));
@@ -108,12 +107,9 @@ public final class Main extends Activity {
         }));
         scroll.addView(box);root.addView(scroll,match,match);
         if(intro&&android.animation.ValueAnimator.areAnimatorsEnabled()){
-            logo.setScaleX(.74f);logo.setScaleY(.74f);logo.setAlpha(0f);logo.setTranslationY(dp(14));
-            logo.animate().alpha(1).scaleX(1).scaleY(1).translationY(0).setDuration(480)
-                .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
             for(int i=1;i<box.getChildCount();i++){
                 View v=box.getChildAt(i);v.setAlpha(0);v.setTranslationY(dp(12));
-                v.animate().alpha(1).translationY(0).setStartDelay(55+i*28L).setDuration(280).start();
+                v.animate().alpha(1).translationY(0).setStartDelay(180+i*28L).setDuration(280).start();
             }
         }
     }
@@ -277,6 +273,13 @@ public final class Main extends Activity {
         FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(match,wrap);
         p.leftMargin=Math.max(0,Math.min((int)x,stage.getWidth()-dp(84)));p.topMargin=Math.max(0,Math.min((int)y,stage.getHeight()-dp(55)));
         stage.addView(entry,p);entry.requestFocus();style();
+        stage.addOnLayoutChangeListener(new View.OnLayoutChangeListener(){
+            public void onLayoutChange(View v,int l,int t,int r,int b,int ol,int ot,int or,int ob){
+                if(entry==null||entry.getLayoutParams()!=p){v.removeOnLayoutChangeListener(this);return;}
+                int top=Math.max(0,Math.min((int)y,b-t-entry.getHeight()));
+                if(top!=p.topMargin){p.topMargin=top;entry.setLayoutParams(p);}
+            }
+        });
         fill(options,button("Font",false,this::styles));fill(options,button("Cancel",false,this::discard));
         fill(options,button("Done",true,()->finishTyping(null)));
         entry.post(()->{if(entry!=null)getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(entry,0);});

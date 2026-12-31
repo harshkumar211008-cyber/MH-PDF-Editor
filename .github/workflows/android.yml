@@ -26,11 +26,15 @@ jobs:
           echo '30277f879cfd571db2a137582c95516a0d4ea6778e945519bc58ca93d57d88c7  /tmp/box.zip' | sha256sum -c -
           unzip -q /tmp/box.zip -d /tmp/box
           echo no | avdmanager create avd -n mh -k 'system-images;android-30;google_apis;x86_64' --device pixel_4
-          nohup "$ANDROID_HOME/emulator/emulator" -avd mh -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 >/tmp/emulator.log 2>&1 &
+
       - name: Compile and run generated PDF scenarios
         run: |
           set -eo pipefail
           tools="$ANDROID_HOME/build-tools/35.0.0"
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd mh -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 -no-metrics -cores 2 >/tmp/emulator.log 2>&1 &
+          emu=$!
+          trap 'tail -30 /tmp/emulator.log; kill "$emu" || true' EXIT
           for variant in release checks; do
             if [ "$variant" = checks ]; then
               cp android/tests/Checks.java android/src/
@@ -39,15 +43,16 @@ jobs:
             pwsh -File android/build.ps1 -Tools "$tools" -Platform "$ANDROID_HOME/platforms/android-35/android.jar" -Box /tmp/box -Dest /tmp/$variant
           done
           keytool -genkeypair -keystore /tmp/test.p12 -storepass android -keypass android -alias test -keyalg RSA -validity 30 -dname 'CN=QA'
-          timeout 180 adb wait-for-device || { tail /tmp/emulator.log; exit 1; }
+          timeout 120 adb wait-for-device || { tail /tmp/emulator.log; exit 1; }
+          adb devices
           timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
           adb shell input keyevent 82
           for variant in release checks; do
             "$tools/apksigner" sign --ks /tmp/test.p12 --ks-pass pass:android /tmp/$variant/unsigned.apk
-            adb install -r /tmp/$variant/unsigned.apk
+            timeout 60 adb install -r /tmp/$variant/unsigned.apk
             adb shell am start -W -n com.mh.pdfeditor/.Main
             sleep 3
-            adb shell uiautomator dump /sdcard/home.xml
+            timeout 40 adb shell uiautomator dump /sdcard/home.xml
             adb shell cat /sdcard/home.xml > /tmp/home.xml
             grep -q 'Open PDF' /tmp/home.xml || { adb logcat -d -s AndroidRuntime:E; exit 1; }
             adb shell am force-stop com.mh.pdfeditor
