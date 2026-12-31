@@ -19,6 +19,8 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'emulator' 'system-images;android-30;google_apis;x86_64' > /tmp/sdk.log
           curl -fsSLo /tmp/box.zip https://repo.maven.apache.org/maven2/com/tom-roush/pdfbox-android/2.0.27.0/pdfbox-android-2.0.27.0.aar
           echo '30277f879cfd571db2a137582c95516a0d4ea6778e945519bc58ca93d57d88c7  /tmp/box.zip' | sha256sum -c -
@@ -46,7 +48,8 @@ jobs:
             adb shell am start -W -n com.mh.pdfeditor/.Main
             sleep 3
             adb shell uiautomator dump /sdcard/home.xml
-            adb shell cat /sdcard/home.xml | grep -q 'Open PDF'
+            adb shell cat /sdcard/home.xml > /tmp/home.xml
+            grep -q 'Open PDF' /tmp/home.xml || { adb logcat -d -s AndroidRuntime:E; exit 1; }
             adb shell am force-stop com.mh.pdfeditor
           done
           timeout 180 adb shell am instrument -w com.mh.pdfeditor/.Checks | tee /tmp/results
