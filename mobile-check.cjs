@@ -45,6 +45,18 @@ const server=http.createServer((req,res)=>{
     assert(await p.evaluate(()=>!performance.getEntriesByType('resource').some(e=>e.name.endsWith('/vendor/pdf.mjs')||e.name.endsWith('/vendor/lib.js'))));
     await shot('home');await tap('sample');await p.waitForSelector('#ink:visible');
     await shot('editor');
+    const client=await ctx.newCDPSession(p);
+    const touch=(type,xs)=>client.send('Input.dispatchTouchEvent',{type,touchPoints:xs.map((x,id)=>({x,y:300,id}))});
+    const width=async()=> (await p.locator('#ink').boundingBox()).width;
+    const before=await width();
+    await touch('touchStart',[150,230]);
+    for(let d=10;d<=50;d+=10)await touch('touchMove',[150-d,230+d]);
+    await touch('touchEnd',[]);
+    await p.waitForSelector('#ink:visible');
+    assert(await width()>before*1.3,'Pinch must enlarge the sheet');
+    assert.equal(await p.evaluate(()=>visualViewport.scale),1);
+    await tap('fit');await p.waitForSelector('#ink:visible');
+    assert.equal(await width(),before);
     assert((await p.evaluate(()=>{const c=document.querySelector('#paper');return [c.width,c.height,c.getContext('2d').getImageData(0,0,c.width,c.height).data.filter(v=>v<150).length]}))[2]>500);
     const a=await save('save','a.pdf');
     await tap('text');await p.tap('#ink',{position:{x:60,y:250}});await p.fill('#entry','Hello mobile');await tap('ok');

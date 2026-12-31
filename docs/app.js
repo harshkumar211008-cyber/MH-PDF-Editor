@@ -38,7 +38,7 @@ let color;
 function mode(name){
   tool=name;stroke=null;
   for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',b.id===tool);
-  ink.style.touchAction=tool==='move'?'auto':'none';
+  ink.style.touchAction=tool==='move'?'pan-x pan-y':'none';
   $('hint').textContent={move:'Pinch to zoom or choose a tool',pen:'Draw on the page',text:'Tap to place text',mark:'Swipe to highlight'}[name];
   $('colors').replaceChildren();
   for(const [i,c] of (palettes[name]||[]).entries()){
@@ -99,7 +99,35 @@ for(const [id,src,dst] of [['undo',()=>actions,()=>future],['redo',()=>future,()
   $(id).onclick=()=>{const a=src().pop();if(!a)return;dst().push(a);page=a.page;dirty=true;render()};
 }
 for(const [id,delta] of [['prev',-1],['next',1]])$(id).onclick=()=>{page+=delta;$('stage').scrollTop=0;render()};
-for(const [id,d] of [['in',.5],['out',-.5],['fit',0]])$(id).onclick=()=>{zoom=d?zoom+d:1;render()};
+for(const [id,d] of [['in',.5],['out',-.5],['fit',0]])$(id).onclick=()=>{zoom=d?Math.min(3,Math.max(.5,zoom+d)):1;render()};
+const stage=$('stage');
+let pinch;
+function fingers(e){
+  const [a,b]=e.touches;
+  return {x:(a.clientX+b.clientX)/2,y:(a.clientY+b.clientY)/2,
+    gap:Math.max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY))};
+}
+stage.addEventListener('touchstart',e=>{
+  if(e.touches.length!==2||!view)return;
+  e.preventDefault();stroke=null;paint();
+  const f=fingers(e),r=sheet.getBoundingClientRect();
+  pinch={zoom,gap:f.gap,u:(f.x-r.left)/r.width,v:(f.y-r.top)/r.height,width:r.width,height:r.height};
+},{passive:false});
+stage.addEventListener('touchmove',e=>{
+  if(!pinch||e.touches.length!==2)return;
+  e.preventDefault();
+  const f=fingers(e);
+  zoom=Math.max(.5,Math.min(3,pinch.zoom*f.gap/pinch.gap));
+  sheet.style.width=pinch.width*zoom/pinch.zoom+'px';
+  sheet.style.height=pinch.height*zoom/pinch.zoom+'px';
+  const r=sheet.getBoundingClientRect();
+  stage.scrollBy(r.left+r.width*pinch.u-f.x,r.top+r.height*pinch.v-f.y);
+},{passive:false});
+function release(e){
+  if(pinch&&e.touches.length<2){pinch=null;render()}
+}
+stage.addEventListener('touchend',release);
+stage.addEventListener('touchcancel',release);
 function point(e){
   const r=ink.getBoundingClientRect();
   return [Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*view.width,Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))*view.height];
