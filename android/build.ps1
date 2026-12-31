@@ -7,7 +7,10 @@ $Dest=(Resolve-Path $Dest).Path
 $bu=Join-Path $Dest ([guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path "$bu/classes","$bu/dex","$bu/java" -Force|Out-Null
 & "$Tools/aapt2" compile --dir res -o "$bu/res.zip"
-& "$Tools/aapt2" link -o "$bu/base.apk" --manifest AndroidManifest.xml -I $Platform --java "$bu/java" -A "$Box/assets" -A assets "$bu/res.zip"
+& "$Tools/aapt2" link -o "$bu/base.apk" --manifest AndroidManifest.xml -I $Platform --java "$bu/java" "$bu/res.zip"
+jar uMf "$bu/base.apk" -C $Box assets -C $PSScriptRoot assets
+$entries=jar tf "$bu/base.apk"
+if($entries -notcontains 'assets/com/tom_roush/pdfbox/resources/afm/Helvetica.afm'){throw "Missing PDF font assets"}
 $cp=$Platform+[IO.Path]::PathSeparator+"$Box/classes.jar"
 $files=(Get-ChildItem -Path src,"$bu/java" -Filter '*.java' -Recurse).FullName
 javac -encoding UTF-8 --release 11 -cp $cp -d "$bu/classes" $files
