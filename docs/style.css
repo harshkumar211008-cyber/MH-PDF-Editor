@@ -52,3 +52,5 @@ dialog::backdrop{background:#14203866}textarea,select,input:not([type=range]){wi
   #printPages canvas{width:100%;height:100vh;object-fit:contain;break-after:page}
   #printPages canvas:last-child{break-after:auto}
 }
+
+#printer select{min-width:0;flex:1}#systemPrint{margin-top:12px;width:100%}#usbStatus{font-size:14px}

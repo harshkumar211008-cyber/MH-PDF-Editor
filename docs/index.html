@@ -51,6 +51,14 @@
 <div class="pager"><button id="prev" data-i="ChevronLeft" aria-label="Previous page"></button><span id="page"></span><button id="next" data-i="ChevronRight" aria-label="Next page"></button><i></i><button id="out" data-i="Minus" aria-label="Zoom out"></button><button id="fit">Fit</button><button id="in" data-i="Plus" aria-label="Zoom in"></button></div>
 <nav><button id="move" data-i="Hand">View</button><button id="text" data-i="Type">Add text</button><button id="edit" data-i="FileText">Edit text</button><button id="pen" data-i="Signature">Draw / sign</button><button id="mark" data-i="Highlighter">Highlight</button><button id="rotate" data-i="RotateCw">Rotate</button></nav>
 </main>
+<dialog id="printer"><h2>Print PDF</h2>
+<button id="systemPrint" class="primary">System print · All pages</button>
+<h3>Direct USB · Black and white</h3>
+<label>Driver<select id="language"><option value="pcl">PCL 5 / 5e · HP 1022</option><option value="ps">PostScript Level 2+</option></select></label>
+<label>Paper<select id="paperSize"><option value="a4">A4</option><option value="letter">Letter</option></select></label>
+<label>Pages<select id="scope"><option value="one">Current page</option><option value="all">All pages</option></select></label>
+<p id="usbStatus" role="status"></p>
+<div class="choices"><button id="printBack">Close</button><button class="primary" id="usbPrint">Print via USB</button></div></dialog>
 <div id="printPages"></div><input id="sources" type="file" multiple accept="application/pdf,.pdf" hidden>
 <dialog id="review"><h2>Choose pages</h2><p>Uncheck pages to leave out. A new copy won’t retain digital signatures.</p>
 <div class="pager"><span id="progress"></span><button id="all">All / none</button></div>

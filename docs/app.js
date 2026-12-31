@@ -344,7 +344,33 @@ $('save').onclick=async()=>{
   finally{$('editor').inert=false}
 };
 window.addEventListener('afterprint',()=>$('printPages').replaceChildren());
-$('print').onclick=async()=>{
+$('print').onclick=()=>{
+  $('printer').showModal();
+  $('usbStatus').textContent=navigator.usb?'Connect your printer with a USB OTG cable. Choose the language your printer supports.':'Direct USB needs a compatible browser such as Chrome on Android.';
+  $('usbPrint').disabled=!navigator.usb;
+};
+$('printBack').onclick=()=>$('printer').close();
+$('usbPrint').onclick=async()=>{
+  const status=text=>$('usbStatus').textContent=text;
+  let pdf;
+  $('printer').inert=true;
+  $('printer').oncancel=e=>e.preventDefault();
+  try{
+    const device=await navigator.usb.requestDevice({filters:[{classCode:7}]});
+    status('Preparing edited copy…');
+    const {send}=await import('./usb.js');
+    pdf=await loadPDF(await exportBytes());
+    const numbers=$('scope').value==='one'?[page]:Array.from({length:pdf.numPages},(_,i)=>i+1);
+    await send(device,pdf,numbers,$('language').value,$('paperSize').value==='letter',status);
+    status('Sent '+numbers.length+' page(s) to the printer. Check the tray.');
+  }catch(e){
+    status(e.name==='NotFoundError'?'No printer chosen.':e.message+' Check USB permission and close other print apps.');
+  }finally{
+    $('printer').inert=false;$('printer').oncancel=null;await pdf?.destroy();
+  }
+};
+$('systemPrint').onclick=async()=>{
+  $('printer').close();
   const pages=$('printPages');pages.replaceChildren();
   $('editor').inert=true;
   let pdf;

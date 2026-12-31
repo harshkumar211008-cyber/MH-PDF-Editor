@@ -77,8 +77,40 @@ const server=http.createServer((req,res)=>{
     },fs.readFileSync(changed,'base64'));
     assert(content.includes('Updated heading')&&content.includes('Hello mobile')&&!content.includes('Make your first edit'));
     await p.evaluate(()=>window.print=()=>window.printCount=document.querySelectorAll('#printPages canvas').length);
-    await tap('print');await p.waitForFunction(()=>window.printCount===2);
+    await tap('print');await tap('systemPrint');await p.waitForFunction(()=>window.printCount===2);
     await p.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
+    await p.evaluate(()=>{
+      window.jobs=[];window.usbEnd=0;
+      Object.defineProperty(navigator,'usb',{configurable:true,value:{requestDevice:async opt=>{
+        if(opt.filters[0].classCode!==7)throw Error('Wrong USB class');
+        const device={productName:'HP LaserJet 1022',open:async()=>{},close:async()=>{window.usbEnd++},
+          configuration:{interfaces:[{interfaceNumber:2,alternates:[{interfaceClass:7,interfaceSubclass:1,interfaceProtocol:2,alternateSetting:0,endpoints:[{direction:'out',type:'bulk',endpointNumber:3}]}]}]},
+          claimInterface:async n=>{if(n!==2)throw Error('Wrong interface')},
+          transferOut:async(n,chunk)=>{
+            if(n!==3)throw Error('Wrong endpoint');
+            window.jobs.push(chunk.slice());
+            return {status:'ok',bytesWritten:chunk.length};
+          }};
+        return device;
+      }}});
+    });
+    for(const driver of ['pcl','ps']){
+      await tap('print');await p.selectOption('#language',driver);await tap('usbPrint');
+      await p.waitForFunction(()=>document.querySelector('#usbStatus').textContent.includes('Sent'));
+      const result=await p.evaluate(()=>{
+        const bytes=window.jobs.reduce((n,b)=>n+b.length,0);
+        const text=new TextDecoder().decode(window.jobs[0]);
+        const last=new TextDecoder().decode(window.jobs.at(-1).slice(-60));
+        window.jobs=[];return {bytes,text:text.slice(0,120),last};
+      });
+      assert(result.bytes>500000);
+      if(driver==='pcl'){
+        assert(result.text.startsWith('\x1bE')&&result.text.includes('*t300R'));
+        assert(result.last.includes('\x0c'));
+      }else assert(result.text.startsWith('%!PS')&&result.last.includes('showpage'));
+      await tap('printBack');
+    }
+    assert.equal(await p.evaluate(()=>window.usbEnd),2);
     await tap('pen');const b=await p.locator('#ink').boundingBox();
     await p.mouse.move(b.x+45,b.y+375);await p.mouse.down();await p.mouse.move(b.x+160,b.y+393,{steps:12});await p.mouse.up();
     await tap('mark');await p.mouse.move(b.x+45,b.y+140);await p.mouse.down();await p.mouse.move(b.x+180,b.y+140,{steps:10});await p.mouse.up();
