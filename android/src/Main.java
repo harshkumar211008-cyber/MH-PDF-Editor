@@ -1,0 +1,397 @@
+package com.mh.pdfeditor;
+
+import android.app.*;
+import android.os.*;
+import android.content.*;
+import android.view.*;
+import android.widget.*;
+import android.graphics.*;
+import android.graphics.drawable.*;
+import android.graphics.pdf.PdfRenderer;
+import android.net.Uri;
+import android.provider.MediaStore;
+import android.text.*;
+import java.util.*;
+import java.io.*;
+import java.util.concurrent.*;
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader;
+import com.tom_roush.pdfbox.pdmodel.*;
+import com.tom_roush.pdfbox.multipdf.PDFMergerUtility;
+
+public final class Main extends Activity {
+    static final int RED=0xffd51e2c,INK=0xff152035,WHITE=0xffffffff,LIGHT=0xfffff1f2;
+    static final int OPEN=1,SAVE=2,CAMERA=3,PHOTO=4,MERGE=5;
+    final ExecutorService executor=Executors.newSingleThreadExecutor();
+    LinearLayout root,toolbar,options;TextView status,counter;FrameLayout stage;Paper paper;
+    byte[] data;int page,count;String tool="View";boolean busy,dirty,letter;
+    ArrayDeque<byte[]> past=new ArrayDeque<>(),future=new ArrayDeque<>();
+    EditText entry;float[] origin;int face,flags;int size=16;
+    int dp(float d){return Math.round(d*getResources().getDisplayMetrics().density);}
+    int match=-1,wrap=-2;
+    LinearLayout row(){
+        LinearLayout v=new LinearLayout(this);v.setGravity(Gravity.CENTER_VERTICAL);return v;
+    }
+    LinearLayout col(){LinearLayout v=new LinearLayout(this);v.setOrientation(LinearLayout.VERTICAL);return v;}
+    void fill(LinearLayout v,View child){v.addView(child,new LinearLayout.LayoutParams(0,wrap,1));}
+    GradientDrawable bg(int color,int r){
+        GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(r));return d;
+    }
+    TextView label(String t,int points,boolean bold){
+        TextView v=new TextView(this);v.setText(t);v.setTextColor(INK);v.setTextSize(points);
+        if(bold)v.setTypeface(Typeface.DEFAULT_BOLD);v.setGravity(Gravity.CENTER);return v;
+    }
+    Button button(String title,boolean red,Runnable job){
+        Button b=new Button(this);b.setText(title);b.setTextSize(14);b.setAllCaps(false);
+        b.setMinWidth(dp(44));b.setMinimumWidth(dp(44));b.setMinHeight(dp(46));b.setMinimumHeight(dp(46));
+        b.setPadding(dp(10),dp(4),dp(10),dp(4));b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setTextColor(red?WHITE:INK);
+        b.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x22000000),bg(red?RED:WHITE,14),null));
+        b.setOnClickListener(v->{if(!busy)job.run();});return b;
+    }
+    void tile(LinearLayout layout,String t,boolean red,Runnable action){
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(match,dp(54));p.topMargin=dp(10);
+        Button b=button(t,red,action);b.setElevation(dp(1));layout.addView(b,p);
+    }
+    void info(String msg){Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}
+    interface Task<T>{T run()throws Exception;}
+    interface Accept<T>{void use(T value)throws Exception;}
+    <T> void work(String msg,Task<T> task,Accept<T> then){
+        if(busy)return;
+        busy=true;status.setText(msg);
+        executor.execute(()->{
+            try{
+                T result=task.run();
+                runOnUiThread(()->{if(isDestroyed())return;busy=false;status.setText("");
+                    try{then.use(result);}catch(Exception e){failed(e);}});
+            }catch(Exception|OutOfMemoryError e){runOnUiThread(()->failed(e));}
+        });
+    }
+    void failed(Throwable t){
+        busy=false;status.setText("Could not finish. Original unchanged.");
+        android.util.Log.w("MHPDF","Operation failed: "+t.getClass().getSimpleName());
+        info(t instanceof OutOfMemoryError?"Try a smaller document.":t.getMessage()==null?"Cannot process this file.":t.getMessage());
+    }
+    public void onCreate(Bundle b){
+        super.onCreate(b);PDFBoxResourceLoader.init(getApplicationContext());
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        root=col();root.setBackgroundColor(0xfffffaf8);setContentView(root);
+        root.setOnApplyWindowInsetsListener((v,i)->{
+            if(Build.VERSION.SDK_INT>=30){
+                Insets a=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
+                v.setPadding(a.left,a.top,a.right,a.bottom);
+            }return i;
+        });
+        status=label("",13,false);home(b==null);
+    }
+    void reset(){
+        root.removeAllViews();if(status.getParent()!=null)((ViewGroup)status.getParent()).removeView(status);
+        status.setText("");entry=null;
+    }
+    void home(boolean intro){
+        reset();data=null;dirty=false;page=count=0;past.clear();future.clear();paper=null;stage=null;
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
+        LinearLayout box=col();box.setGravity(Gravity.CENTER);box.setPadding(dp(22),dp(18),dp(22),dp(18));
+        ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.logo);logo.setContentDescription("MH PDF Editor");
+        box.addView(logo,dp(216),dp(64));
+        TextView title=label("Your documents",28,true);title.setPadding(0,dp(16),0,dp(4));box.addView(title);
+        box.addView(label("Private editing on this device",15,false));box.addView(status);
+        tile(box,"Open PDF",true,()->pick(OPEN));
+        tile(box,"Scan to PDF",false,this::camera);
+        tile(box,"Photo to PDF",false,()->pick(PHOTO));
+        tile(box,"Merge PDFs",false,()->pick(MERGE));
+        LinearLayout choices=row();fill(choices,button("Blank page",false,()->create(false)));
+        fill(choices,button("Try a sample",false,()->create(true)));
+        choices.setPadding(0,dp(10),0,0);box.addView(choices);
+        box.addView(button("Check for updates",false,()->{
+            try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/harshkumar211008-cyber/MH-PDF-Editor/releases/latest")));}
+            catch(ActivityNotFoundException e){info("Open GitHub releases in a browser.");}
+        }));
+        scroll.addView(box);root.addView(scroll,match,match);
+        if(intro&&android.animation.ValueAnimator.areAnimatorsEnabled()){
+            logo.setScaleX(.74f);logo.setScaleY(.74f);logo.setAlpha(0f);logo.setTranslationY(dp(14));
+            logo.animate().alpha(1).scaleX(1).scaleY(1).translationY(0).setDuration(480)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+            for(int i=1;i<box.getChildCount();i++){
+                View v=box.getChildAt(i);v.setAlpha(0);v.setTranslationY(dp(12));
+                v.animate().alpha(1).translationY(0).setStartDelay(55+i*28L).setDuration(280).start();
+            }
+        }
+    }
+    void create(boolean sample){work("Creating…",()->Pdf.create(sample),b->open(b,true));}
+    void pick(int request){
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType(request==PHOTO?"image/*":"application/pdf");i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,request==MERGE);
+        startActivityForResult(i,request);
+    }
+    void camera(){
+        try{
+            File f=Capture.file(this);
+            if(f.exists()&&!f.delete())throw new IOException("Camera storage is busy.");
+            Intent i=new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT,Capture.URI);
+            i.setClipData(ClipData.newRawUri("Capture",Capture.URI));i.addFlags(3);startActivityForResult(i,CAMERA);
+        }catch(Exception e){failed(e);}
+    }
+    byte[] read(Uri uri)throws IOException{
+        try(InputStream in=getContentResolver().openInputStream(uri);ByteArrayOutputStream b=new ByteArrayOutputStream()){
+            byte[] buf=new byte[32768];int n;
+            while((n=in.read(buf))!=-1){if(b.size()+n>50000000)throw new IOException("Choose a PDF under 50 MB.");b.write(buf,0,n);}
+            return b.toByteArray();
+        }
+    }
+    protected void onActivityResult(int id,int code,Intent result){
+        super.onActivityResult(id,code,result);
+        if(id==CAMERA)revokeUriPermission(Capture.URI,3);
+        if(code!=RESULT_OK)return;
+        Uri uri=result==null?null:result.getData();
+        if(id==SAVE&&uri!=null){
+            work("Saving copy…",()->{try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){out.write(data);}return true;},
+                ok->{dirty=false;info("Copy saved");});
+        }else if(id==OPEN&&uri!=null)work("Opening…",()->read(uri),b->open(b,false));
+        else if(id==CAMERA||id==PHOTO){
+            work("Detecting paper…",()->Scan.read(this,id==CAMERA?Capture.URI:uri),img->Scan.review(this,img));
+        }else if(id==MERGE&&result!=null){
+            ClipData chosen=result.getClipData();
+            if(chosen==null||chosen.getItemCount()<2){info("Select at least two PDFs together.");return;}
+            work("Combining…",()->{
+                try(PDDocument d=new PDDocument()){
+                    PDFMergerUtility merger=new PDFMergerUtility();
+                    for(int i=0;i<chosen.getItemCount();i++)try(PDDocument part=PDDocument.load(read(chosen.getItemAt(i).getUri()))){
+                        merger.appendDocument(d,part);
+                    }
+                    return Pdf.save(d);
+                }
+            },this::choosePages);
+        }
+    }
+    void choosePages(byte[] bytes)throws Exception{
+        int n;try(PDDocument d=PDDocument.load(bytes)){n=d.getNumberOfPages();}
+        String[] names=new String[n];boolean[] keep=new boolean[n];
+        for(int i=0;i<n;i++){names[i]="Page "+(i+1);keep[i]=true;}
+        new AlertDialog.Builder(this).setTitle("Choose pages to keep").setMultiChoiceItems(names,keep,(d,i,on)->keep[i]=on)
+          .setNegativeButton("Cancel",null).setPositiveButton("Merge",(dialog,which)->work("Merging…",()->{
+              try(PDDocument doc=PDDocument.load(bytes)){
+                  for(int i=n-1;i>=0;i--)if(!keep[i])doc.removePage(i);
+                  if(doc.getNumberOfPages()==0)throw new IOException("Choose at least one page.");
+                  return Pdf.save(doc);
+              }
+          },b->open(b,true))).show();
+    }
+    void scan(Bitmap img,boolean letter){
+        work("Preparing scan…",()->Pdf.photo(data,img,letter),b->{img.recycle();if(data==null)open(b,true);else apply(b,pageCount(b)-1);});
+    }
+    int pageCount(byte[] bytes)throws IOException{try(PDDocument d=PDDocument.load(bytes)){return d.getNumberOfPages();}}
+    void open(byte[] bytes,boolean changed)throws Exception{
+        int n=pageCount(bytes);if(n==0)throw new IOException("No pages.");
+        reset();count=n;data=bytes;dirty=changed;page=0;tool="View";
+        LinearLayout top=row();top.setBackgroundColor(WHITE);
+        top.addView(button("Close",false,this::leave));
+        fill(top,button("Undo",false,()->travel(past,future)));fill(top,button("Redo",false,()->travel(future,past)));
+        top.addView(button("Save copy",true,()->finishTyping(this::save)));root.addView(top);
+        stage=new FrameLayout(this);stage.setBackgroundColor(0xffe5e8ef);
+        paper=new Paper();stage.addView(paper,match,match);root.addView(stage,new LinearLayout.LayoutParams(match,0,1));
+        root.addView(status,match,wrap);
+        options=row();root.addView(options);
+        LinearLayout pager=row();pager.addView(button("‹",false,()->go(-1)));counter=label("",14,true);fill(pager,counter);
+        pager.addView(button("›",false,()->go(1)));pager.addView(button("Fit",false,()->paper.fit()));
+        pager.addView(button("Print",false,()->finishTyping(()->Printing.choose(this))));
+        pager.addView(button("More",false,this::more));root.addView(pager);
+        HorizontalScrollView scroll=new HorizontalScrollView(this);toolbar=row();scroll.addView(toolbar);root.addView(scroll);
+        tools();render();
+    }
+    void tools(){
+        toolbar.removeAllViews();
+        for(String mode:new String[]{"View","Add text","Edit text","Draw","Highlight","Table","Scan","Compress","Rotate"}){
+            toolbar.addView(button(mode,mode.equals(tool),()->finishTyping(()->select(mode))));
+        }
+    }
+    void select(String m){
+        switch(m){
+            case "Scan":camera();return;
+            case "Compress":compress();return;
+            case "Rotate":modify(()->{try(PDDocument d=PDDocument.load(data)){
+                PDPage p=d.getPage(page);p.setRotation((p.getRotation()+90)%360);return Pdf.save(d);}});return;
+            case "Edit text":edit();return;
+            case "Table":Tables.choose(this);return;
+            default:tool=m;tools();status.setText(m.equals("Add text")?"Tap anywhere on the page to type":"");
+        }
+    }
+    void more(){
+        finishTyping(()->{
+            String[] labels={"Table","Scan another page","Photo from gallery","Compress PDF","Rotate","Direct USB print"};
+            new AlertDialog.Builder(this).setTitle("Page tools").setItems(labels,(d,i)->{
+                if(i==2)pick(PHOTO);else if(i==5)Printing.usb(this);else select(new String[]{"Table","Scan","","Compress","Rotate"}[i]);
+            }).show();
+        });
+    }
+    static Bitmap renderPage(Context c,byte[] bytes,int n,int edge)throws IOException{
+        File f=File.createTempFile("render",".pdf",c.getCacheDir());
+        try{
+            try(FileOutputStream out=new FileOutputStream(f)){out.write(bytes);}
+            try(ParcelFileDescriptor fd=ParcelFileDescriptor.open(f,ParcelFileDescriptor.MODE_READ_ONLY);
+                PdfRenderer renderer=new PdfRenderer(fd);PdfRenderer.Page p=renderer.openPage(n)){
+                float scale=(float)edge/Math.max(p.getWidth(),p.getHeight());
+                Bitmap b=Bitmap.createBitmap(Math.max(1,Math.round(p.getWidth()*scale)),Math.max(1,Math.round(p.getHeight()*scale)),Bitmap.Config.ARGB_8888);
+                b.eraseColor(Color.WHITE);p.render(b,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);return b;
+            }
+        }finally{if(!f.delete())f.deleteOnExit();}
+    }
+    void render(){render(null);}
+    void render(Runnable after){
+        counter.setText((page+1)+" / "+count);
+        work("Loading…",()->renderPage(this,data,page,2100),image->{
+            paper.bitmap=image;paper.fit();if(after!=null)after.run();
+        });
+    }
+    void go(int delta){finishTyping(()->{if(page+delta>=0&&page+delta<count){page+=delta;render();}});}
+    void save(){
+        startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/pdf")
+          .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"MH-copy.pdf"),SAVE);
+    }
+    void modify(Task<byte[]> change){work("Applying…",change,b->apply(b,page));}
+    void apply(byte[] b,int index)throws Exception{apply(b,index,null);}
+    void apply(byte[] b,int index,Runnable after)throws Exception{
+        int n=pageCount(b);
+        past.push(data);long total=0;for(byte[] x:past)total+=x.length;
+        while(past.size()>1&&(past.size()>20||total>50000000))total-=past.removeLast().length;
+        future.clear();dirty=true;data=b;page=index;count=n;render(after);
+    }
+    void travel(ArrayDeque<byte[]> from,ArrayDeque<byte[]> to){
+        if(entry!=null){discard();return;}
+        if(from.isEmpty())return;
+        try{int n=pageCount(from.peek());to.push(data);data=from.pop();count=n;page=Math.min(page,count-1);dirty=true;render();}
+        catch(Exception e){failed(e);}
+    }
+    void leave(){
+        if(dirty||entry!=null)new AlertDialog.Builder(this).setTitle("Discard unsaved changes?").setNegativeButton("Keep editing",null)
+          .setPositiveButton("Discard",(d,i)->home(false)).show();else home(false);
+    }
+    public void onBackPressed(){if(busy)return;if(entry!=null)discard();else if(data!=null)leave();else super.onBackPressed();}
+    protected void onDestroy(){executor.shutdownNow();super.onDestroy();}
+    void discard(){
+        if(entry!=null)stage.removeView(entry);entry=null;options.removeAllViews();
+    }
+    void type(float x,float y,float[] pos){
+        origin=pos;entry=new EditText(this);entry.setHint("Type here");entry.setTextColor(INK);entry.setHintTextColor(0xff66728a);
+        entry.setBackground(bg(0xfaffffff,3));entry.setPadding(dp(3),0,dp(3),0);entry.setMaxLines(5);
+        entry.setFilters(new InputFilter[]{new InputFilter.LengthFilter(600)});
+        FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(match,wrap);
+        p.leftMargin=Math.max(0,Math.min((int)x,stage.getWidth()-dp(84)));p.topMargin=Math.max(0,Math.min((int)y,stage.getHeight()-dp(55)));
+        stage.addView(entry,p);entry.requestFocus();style();
+        fill(options,button("Font",false,this::styles));fill(options,button("Cancel",false,this::discard));
+        fill(options,button("Done",true,()->finishTyping(null)));
+        entry.post(()->{if(entry!=null)getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(entry,0);});
+    }
+    void style(){
+        entry.setTypeface(Typeface.create(new String[]{"sans-serif","serif","monospace"}[face],flags&3));
+        entry.setTextSize(Math.min(42,Math.max(15,size)));
+        entry.setPaintFlags((entry.getPaintFlags()&~(Paint.UNDERLINE_TEXT_FLAG|Paint.STRIKE_THRU_TEXT_FLAG))|
+          ((flags&4)>0?Paint.UNDERLINE_TEXT_FLAG:0)|((flags&8)>0?Paint.STRIKE_THRU_TEXT_FLAG:0));
+    }
+    void styles(){
+        LinearLayout box=col();
+        Spinner family=new Spinner(this);family.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Helvetica","Times","Courier"}));
+        family.setSelection(face);box.addView(family);
+        NumberPicker pt=new NumberPicker(this);pt.setMinValue(6);pt.setMaxValue(72);pt.setValue(size);box.addView(pt);
+        CheckBox[] checks=new CheckBox[4];
+        for(int i=0;i<4;i++){checks[i]=new CheckBox(this);checks[i].setText(new String[]{"Bold","Italic","Underline","Strikethrough"}[i]);checks[i].setChecked((flags&(1<<i))!=0);box.addView(checks[i]);}
+        new AlertDialog.Builder(this).setTitle("Text style").setView(box).setPositiveButton("Apply",(d,i)->{
+            size=pt.getValue();face=family.getSelectedItemPosition();flags=0;
+            for(int j=0;j<4;j++)if(checks[j].isChecked())flags|=1<<j;style();
+        }).setNegativeButton("Cancel",null).show();
+    }
+    void finishTyping(Runnable after){
+        if(entry==null||entry.getText().length()==0){discard();if(after!=null)after.run();return;}
+        String text=entry.getText().toString();
+        Paint paint=new Paint(entry.getPaint());paint.setTextSize(size*3);paint.setColor(INK);
+        work("Adding text…",()->{
+            Bitmap fallback=null;
+            if(!text.matches("[ -~\n]+")){
+                String[] rows=text.split("\n",-1);float width=1;
+                for(String row:rows)width=Math.max(width,paint.measureText(row));
+                if(width>3000||rows.length*size>900)throw new IOException("Split this text into shorter lines.");
+                fallback=Bitmap.createBitmap((int)width+12,(int)(rows.length*size*4.5)+8,Bitmap.Config.ARGB_8888);
+                Canvas c=new Canvas(fallback);
+                for(int i=0;i<rows.length;i++)c.drawText(rows[i],4,3.3f*size+i*4.5f*size,paint);
+            }
+            return Pdf.mark(data,page,Collections.singletonList(origin),text,face,flags,size,false,fallback);
+        },b->{discard();apply(b,page,after);});
+    }
+    void edit(){
+        work("Reading text…",()->{
+            try(PDDocument d=PDDocument.load(data)){return Pdf.strings(d.getPage(page),-1,null,d);}
+        },labels->{
+            if(labels.isEmpty()){info("No supported text on this page. Scans need OCR.");return;}
+            new AlertDialog.Builder(this).setTitle("Choose text to edit").setItems(labels.toArray(new String[0]),(dlg,k)->{
+                EditText field=new EditText(this);field.setSingleLine();field.setText(labels.get(k));field.selectAll();
+                new AlertDialog.Builder(this).setTitle("Edit text").setView(field).setNegativeButton("Cancel",null)
+                .setPositiveButton("Apply",(dialog,i)->{
+                    String next=field.getText().toString();
+                    modify(()->{try(PDDocument d=PDDocument.load(data)){Pdf.strings(d.getPage(page),k,next,d);return Pdf.save(d);}});
+                }).show();
+            }).show();
+        });
+    }
+    void compress(){
+        LinearLayout box=col();EditText amount=new EditText(this);amount.setHint("Maximum size");amount.setText("200");
+        amount.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);box.addView(amount);
+        Spinner units=new Spinner(this);units.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"KB","MB"}));box.addView(units);
+        new AlertDialog.Builder(this).setTitle("Compress PDF").setMessage("Current size: "+data.length+" bytes. Keeps text and layout. Pictures may lose detail.").setView(box)
+        .setNegativeButton("Cancel",null).setPositiveButton("Compress",(dlg,i)->{
+            try{
+                long max=(long)(Double.parseDouble(amount.getText().toString())*(units.getSelectedItemPosition()==0?1000:1000000));
+                work("Compressing…",()->Pdf.compress(data,max),b->{
+                    info((b.length<=max?"Within target: ":"Above target: ")+b.length+" bytes");
+                    if(b.length<data.length)apply(b,page);
+                });
+            }catch(NumberFormatException e){info("Enter a valid number.");}
+        }).show();
+    }
+    final class Paper extends View {
+        Bitmap bitmap;float zoom=1,dx,dy,lastX,lastY;boolean multi;
+        RectF rect=new RectF();Paint paint=new Paint(3);ArrayList<float[]> path=new ArrayList<>();
+        ScaleGestureDetector scale=new ScaleGestureDetector(Main.this,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
+            public boolean onScale(ScaleGestureDetector d){
+                float next=Math.max(1,Math.min(5,zoom*d.getScaleFactor())),f=next/zoom;
+                dx=dx*f+(1-f)*(d.getFocusX()-getWidth()/2f);dy=dy*f+(1-f)*(d.getFocusY()-getHeight()/2f);zoom=next;invalidate();return true;
+            }
+        });
+        Paper(){super(Main.this);}
+        void fit(){zoom=1;dx=dy=0;path.clear();invalidate();}
+        float clamp(float v,float limit){return Math.min(limit,Math.max(-limit,v));}
+        protected void onDraw(Canvas c){
+            if(bitmap==null)return;
+            float ratio=zoom*Math.min((getWidth()-dp(14f))/(float)bitmap.getWidth(),(getHeight()-dp(14f))/(float)bitmap.getHeight());
+            float w=bitmap.getWidth()*ratio,h=bitmap.getHeight()*ratio;
+            dx=clamp(dx,Math.max(0,(w-getWidth())/2));dy=clamp(dy,Math.max(0,(h-getHeight())/2));
+            rect.set(0,0,w,h);rect.offset((getWidth()-w)/2+dx,(getHeight()-h)/2+dy);
+            paint.setColor(Color.WHITE);c.drawBitmap(bitmap,null,rect,paint);
+            if(path.size()>1){
+                boolean mark=tool.equals("Highlight");paint.setColor(mark?0x66ffca00:0xff1e3788);
+                paint.setStrokeWidth(dp(mark?10:2));
+                for(int i=1;i<path.size();i++){
+                    float[] a=path.get(i-1),b=path.get(i);
+                    c.drawLine(rect.left+a[0]*w,rect.top+a[1]*h,rect.left+b[0]*w,rect.top+b[1]*h,paint);
+                }
+            }
+        }
+        public boolean onTouchEvent(MotionEvent e){
+            if(bitmap==null||busy)return true;
+            int act=e.getActionMasked();float x=e.getX(),y=e.getY();
+            if(act==0){lastX=x;lastY=y;multi=false;path.clear();}
+            scale.onTouchEvent(e);
+            if(e.getPointerCount()>1){multi=true;path.clear();invalidate();}
+            if(multi)return true;
+            float[] pt={(x-rect.left)/rect.width(),(y-rect.top)/rect.height()};
+            if(tool.equals("View")&&act==2){dx+=x-lastX;dy+=y-lastY;invalidate();}
+            if(rect.contains(x,y)){
+                if(tool.equals("Add text")&&act==1)finishTyping(()->type(x,y,pt));
+                if((tool.equals("Draw")||tool.equals("Highlight"))&&(act==0||act==2)){path.add(pt);invalidate();}
+            }
+            if(act==1&&path.size()>1){
+                List<float[]> stroke=new ArrayList<>(path);path.clear();
+                modify(()->Pdf.mark(data,page,stroke,null,0,0,0,tool.equals("Highlight"),null));
+            }
+            lastX=x;lastY=y;return true;
+        }
+    }
+}
