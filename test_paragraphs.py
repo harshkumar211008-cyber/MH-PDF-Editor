@@ -194,6 +194,35 @@ class WindowTests(EasyTests):
         self.w.undo.click()
         self.assertEqual(find(self.w.doc.pdf[0], "agreement")["text"], STORY)
 
+    def test_existing_paragraph_baseline_at_fractional_zoom(self):
+        self.story()
+        for zoom in (.85, 1.25, 1.75):
+            with self.subTest(zoom=zoom):
+                self.w.zoom(1, reset=True)
+                self.w.zoom(zoom)
+                self.assertAlmostEqual(self.w.canvas.scale, 4/3*zoom)
+                self.w.select("Edit")
+                item = find(self.w.doc.pdf[0], "agreement")
+                char = item["chars"][STORY.index("30 days")]
+                canvas = self.w.canvas
+                QTest.mouseClick(canvas, LEFT, pos=self.at(char["x0"]+.5, char["y"]-3))
+                editor = canvas.editor
+                self.assertEqual(editor.toPlainText(), STORY)
+                positions = set()
+                for key in "approximately ":
+                    QTest.keyClicks(editor, key)
+                    self.app.processEvents()
+                    doc = editor.document()
+                    block = doc.firstBlock()
+                    line = block.layout().lineAt(0)
+                    positions.add(editor.y() + doc.documentLayout().blockBoundingRect(block).top()
+                                  + line.y() + line.ascent() - editor.verticalScrollBar().value())
+                self.assertEqual(len(positions), 1, positions)
+                canvas.finish_text()
+                self.assertIn("approximately 30 days", find(self.w.doc.pdf[0], "agreement")["text"])
+                self.w.undo.click()
+                self.assertEqual(find(self.w.doc.pdf[0], "agreement")["text"], STORY)
+
     def test_typing_continues_on_the_next_line(self):
         self.story()
         words = "This sentence is typed without pressing Enter and must continue on the next line by itself "*2
@@ -254,7 +283,7 @@ class WindowTests(EasyTests):
             self.assertIsNotNone(platform)
             qr = dialog.findChild(QLabel,"mobileQr")
             copy = next(b for b in dialog.findChildren(QPushButton) if b.text().strip()=="Copy link")
-            android = "https://github.com/harshkumar211008-cyber/MH-PDF-Editor/releases/download/v6.36.0/MH-PDF-Editor-Android.apk"
+            android = "https://github.com/harshkumar211008-cyber/MH-PDF-Editor/releases/download/v6.36.3/MH-PDF-Editor-Android.apk"
             self.assertEqual(platform.currentIndex(),0)
             for index,expected in ((0,android),(1,MOBILE_URL),(0,android),(1,MOBILE_URL)):
                 platform.setCurrentIndex(index)

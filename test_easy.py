@@ -70,6 +70,26 @@ class EasyTests(unittest.TestCase):
     def items(self, page=0):
         return objects.listing(self.w.doc.pdf, self.w.doc.pdf[page])
 
+    def test_typing_baseline(self):
+        self.open(pages=1)
+        for size in (12, 16, 24):
+            with self.subTest(size=size):
+                self.w.text_style["size"] = size
+                self.w.new_text(0, QPointF(100, 210))
+                editor = self.w.canvas.editor
+                heights = set()
+                for ch in "Hello my friend. " * 4:
+                    QTest.keyClicks(editor, ch)
+                    self.app.processEvents()
+                    doc = editor.document()
+                    first = doc.firstBlock()
+                    top = doc.documentLayout().blockBoundingRect(first).top()
+                    line = first.layout().lineAt(0)
+                    heights.add(editor.y() + top + line.y() + line.ascent()
+                                - editor.verticalScrollBar().value())
+                self.w.canvas.cancel_text()
+                self.assertEqual(len(heights), 1, heights)
+
     def test_table_roundtrip(self):
         self.open()
         self.assertIn("Table",self.w.commands)

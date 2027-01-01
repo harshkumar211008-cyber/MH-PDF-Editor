@@ -2,7 +2,7 @@
 
 Edit, sign, stamp, fill, combine, convert and protect PDFs on your own computer. No account or internet is needed.
 
-Start it with `MH PDF Editor.exe` in `Versions\6.36.1`. Keep that folder together: the program needs the files beside it.
+Start it with `MH PDF Editor.exe` in `Versions\6.36.3`. Keep that folder together: the program needs the files beside it.
 
 ## The window
 
@@ -25,7 +25,7 @@ Start it with `MH PDF Editor.exe` in `Versions\6.36.1`. Keep that folder togethe
 | Keep a signed or externally changed original | Press **Ctrl+Shift+S** and choose a separate file. Choosing the current path still checks for outside edits and signature risks. Decline to keep your draft open. |
 | Scan repeated pages | Identical scan images at the same resolution are read once per batch. The cache is discarded when the batch finishes. |
 | Format a selection | In Edit text or an added text box, select letters and press Ctrl+B, Ctrl+I or Ctrl+U. Delete removes selected text. Scans and original complex-script paragraphs do not support these range styles. |
-| Mobile app | Home → Mobile app shows the direct Android APK QR code. Choose iPhone for the Safari web app. Copy link follows the selected platform. |
+| Mobile app | Home → Mobile app shows the direct Android 1.1.1 APK QR code. Choose iPhone for the Safari web app. Copy link follows the selected platform. |
 | Find and replace | Ctrl+H → **Replace all**. Review each occurrence, uncheck matches to keep and choose **Replace selected**. Ctrl+Z reverses the group. |
 | Read text in photos on a page with existing text | Choose **Convert > Read scans**, then click a recognized line to edit it. You can also double-click a photo in Hand mode and accept the prompt. |
 | Edit a scanned paragraph | Click the first recognized line with **Edit text**, choose **Edit more lines**, then set the number of aligned lines before typing. Keep one line per row or select **Wrap paragraph** to flow text within the selected rows. Centered blocks use the original width of each row. For mixed scripts the editor looks for matching letters on the line to estimate font weight and color. Check the lines and click **Apply**. Undo restores the group. |

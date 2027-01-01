@@ -5,7 +5,7 @@ using System.Reflection;
 using System.Diagnostics;
 using System.Windows.Forms;
 using Microsoft.Win32;
-[assembly: AssemblyVersion("6.36.1.0")]
+[assembly: AssemblyVersion("6.36.3.0")]
 class Setup {
     const string Product="MH PDF Editor";
     const string Exe=Product+".exe";

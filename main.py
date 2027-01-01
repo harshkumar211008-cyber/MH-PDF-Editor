@@ -37,8 +37,8 @@ import theme
 
 APP = "MH PDF Editor"
 MOBILE_URL = "https://harshkumar211008-cyber.github.io/MH-PDF-Editor/"
-ANDROID_APK = "https://github.com/harshkumar211008-cyber/MH-PDF-Editor/releases/download/v6.36.0/MH-PDF-Editor-Android.apk"
-VERSION = "6.36.1"
+ANDROID_APK = "https://github.com/harshkumar211008-cyber/MH-PDF-Editor/releases/download/v6.36.3/MH-PDF-Editor-Android.apk"
+VERSION = "6.36.3"
 PDFS = "PDF documents (*.pdf)"
 IMAGES = "Images (*.jpg *.jpeg *.png *.bmp *.webp *.tiff *.tif *.heic *.heif)"
 IMAGE_EXTENSIONS = {".jpg",".jpeg",".png",".bmp",".webp",".tiff",".tif",".heic",".heif",".hif"}

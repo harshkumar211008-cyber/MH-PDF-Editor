@@ -1023,8 +1023,10 @@ class Canvas(QWidget):
         if state.get("print"):
             # Letters are drawn on whole pixels, so take the nearest one and not always the upper one.
             stand = (round(stand*self.devicePixelRatioF())+.5)/self.devicePixelRatioF()
-        y = stand-stands-head
-        self.arrange(state, align, round(indent*zoom, 2), round(pitch*zoom, 2), pad+x-floor(x), head+y-floor(y))
+        # Qt rounds the frame margin to logical pixels. Feeding the fractional
+        # remainder back into the next measurement makes the baseline oscillate.
+        y = round(stand-stands-head)
+        self.arrange(state, align, round(indent*zoom, 2), round(pitch*zoom, 2), pad+x-floor(x), head)
         document.setTextWidth(wide+2*pad+1)
         self.editor.setGeometry(floor(x), floor(y), ceil(wide+2*pad+1), ceil(document.size().height()+size*zoom*.35))
 

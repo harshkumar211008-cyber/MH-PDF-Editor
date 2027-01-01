@@ -24,7 +24,15 @@ public final class Main extends Activity {
     final ExecutorService executor=Executors.newSingleThreadExecutor();
     LinearLayout root,toolbar,options;TextView status,counter;FrameLayout stage;Paper paper;
     byte[] data;int page,count;String tool="View";boolean busy,dirty,letter;
-    ArrayDeque<byte[]> past=new ArrayDeque<>(),future=new ArrayDeque<>();
+    static final class Snapshot {
+        final byte[] bytes;
+        final int page;
+        final long revision;
+        Snapshot(Main m){bytes=m.data;page=m.page;revision=m.revision;}
+    }
+    ArrayDeque<Snapshot> past=new ArrayDeque<>(),future=new ArrayDeque<>();
+    long revision,savedRevision,nextRevision;
+    Uri currentFile;
     EditText entry;float[] origin;int face,flags;int size=16;
     int dp(float d){return Math.round(d*getResources().getDisplayMetrics().density);}
     int match=-1,wrap=-2;
@@ -88,19 +96,20 @@ public final class Main extends Activity {
         status.setText("");entry=null;
     }
     void home(boolean intro){
-        reset();data=null;dirty=false;page=count=0;past.clear();future.clear();paper=null;stage=null;
+        reset();currentFile=null;data=null;dirty=false;page=count=0;past.clear();future.clear();paper=null;stage=null;
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
-        LinearLayout box=col();box.setGravity(Gravity.CENTER);box.setPadding(dp(22),dp(18),dp(22),dp(18));
+        LinearLayout box=col();box.setGravity(Gravity.CENTER_HORIZONTAL);box.setPadding(dp(22),dp(18),dp(22),dp(18));
         box.addView(new Brand(this,intro),dp(238),dp(84));
-        TextView title=label("Your documents",28,true);title.setPadding(0,dp(16),0,dp(4));box.addView(title);
-        box.addView(label("Private editing on this device",15,false));box.addView(status);
+        box.addView(label("Your workspace",24,true));box.addView(status);
         tile(box,"Open PDF",true,()->pick(OPEN));
-        tile(box,"Scan to PDF",false,this::camera);
-        tile(box,"Photo to PDF",false,()->pick(PHOTO));
-        tile(box,"Merge PDFs",false,()->pick(MERGE));
-        LinearLayout choices=row();fill(choices,button("Blank page",false,()->create(false)));
-        fill(choices,button("Try a sample",false,()->create(true)));
-        choices.setPadding(0,dp(10),0,0);box.addView(choices);
+        LinearLayout choices=row();fill(choices,button("New PDF",false,()->new Workspace(this).create()));
+        fill(choices,button("Scan to PDF",false,this::camera));
+        choices.setPadding(0,dp(10),0,dp(6));box.addView(choices);
+        LinearLayout imports=row();fill(imports,button("Photo to PDF",false,()->pick(PHOTO)));
+        fill(imports,button("Merge PDFs",false,()->pick(MERGE)));box.addView(imports);
+        new Recent(this).show(box);
+        tile(box,"Try a sample",false,()->create(true));
+        box.addView(label("MH PDF Editor 1.1.1 · On-device editing",12,false));
         box.addView(button("Check for updates",false,()->{
             try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/harshkumar211008-cyber/MH-PDF-Editor/releases/latest")));}
             catch(ActivityNotFoundException e){info("Open GitHub releases in a browser.");}
@@ -129,6 +138,7 @@ public final class Main extends Activity {
     }
     byte[] read(Uri uri)throws IOException{
         try(InputStream in=getContentResolver().openInputStream(uri);ByteArrayOutputStream b=new ByteArrayOutputStream()){
+            if(in==null)throw new IOException("File unavailable. Use Open PDF to select it again.");
             byte[] buf=new byte[32768];int n;
             while((n=in.read(buf))!=-1){if(b.size()+n>50000000)throw new IOException("Choose a PDF under 50 MB.");b.write(buf,0,n);}
             return b.toByteArray();
@@ -140,9 +150,14 @@ public final class Main extends Activity {
         if(code!=RESULT_OK)return;
         Uri uri=result==null?null:result.getData();
         if(id==SAVE&&uri!=null){
-            work("Saving copy…",()->{try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){out.write(data);}return true;},
-                ok->{dirty=false;info("Copy saved");});
-        }else if(id==OPEN&&uri!=null)work("Opening…",()->read(uri),b->open(b,false));
+            work("Saving copy…",()->{try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException("Choose a different save location.");out.write(data);}return new Recent(this).name(uri);},
+                name->{currentFile=null;savedRevision=revision;dirty=false;info("Copy saved");new Recent(this).remember(uri,name);});
+        }else if(id==OPEN&&uri!=null){
+            Recent recent=new Recent(this);
+            work("Opening…",()->new AbstractMap.SimpleEntry<>(read(uri),recent.name(uri)),pair->{
+                open(pair.getKey(),false,recent.pageOf(uri));recent.remember(uri,pair.getValue());
+            });
+        }
         else if(id==CAMERA||id==PHOTO){
             work("Detecting paper…",()->Scan.read(this,id==CAMERA?Capture.URI:uri),img->Scan.review(this,img));
         }else if(id==MERGE&&result!=null){
@@ -176,9 +191,11 @@ public final class Main extends Activity {
         work("Preparing scan…",()->Pdf.photo(data,img,letter),b->{img.recycle();if(data==null)open(b,true);else apply(b,pageCount(b)-1);});
     }
     int pageCount(byte[] bytes)throws IOException{try(PDDocument d=PDDocument.load(bytes)){return d.getNumberOfPages();}}
-    void open(byte[] bytes,boolean changed)throws Exception{
+    void open(byte[] bytes,boolean changed)throws Exception{open(bytes,changed,0);}
+    void open(byte[] bytes,boolean changed,int start)throws Exception{
         int n=pageCount(bytes);if(n==0)throw new IOException("No pages.");
-        reset();count=n;data=bytes;dirty=changed;page=0;tool="View";
+        reset();currentFile=null;count=n;data=bytes;dirty=changed;page=Math.max(0,Math.min(start,n-1));tool="View";
+        past.clear();future.clear();revision=nextRevision=0;savedRevision=changed?-1:0;
         LinearLayout top=row();top.setBackgroundColor(WHITE);
         top.addView(button("Close",false,this::leave));
         fill(top,button("Undo",false,()->travel(past,future)));fill(top,button("Redo",false,()->travel(future,past)));
@@ -187,16 +204,16 @@ public final class Main extends Activity {
         paper=new Paper();stage.addView(paper,match,match);root.addView(stage,new LinearLayout.LayoutParams(match,0,1));
         root.addView(status,match,wrap);
         options=row();root.addView(options);
-        LinearLayout pager=row();pager.addView(button("‹",false,()->go(-1)));counter=label("",14,true);fill(pager,counter);
+        LinearLayout pager=row();pager.addView(button("‹",false,()->go(-1)));counter=button("",false,()->finishTyping(()->new Workspace(this).jump(false)));counter.setPadding(0,0,0,0);fill(pager,counter);
         pager.addView(button("›",false,()->go(1)));pager.addView(button("Fit",false,()->paper.fit()));
         pager.addView(button("Print",false,()->finishTyping(()->Printing.choose(this))));
-        pager.addView(button("More",false,this::more));root.addView(pager);
+        pager.addView(button("All tools",true,this::more));root.addView(pager);
         HorizontalScrollView scroll=new HorizontalScrollView(this);toolbar=row();scroll.addView(toolbar);root.addView(scroll);
         tools();render();
     }
     void tools(){
         toolbar.removeAllViews();
-        for(String mode:new String[]{"View","Add text","Edit text","Draw","Highlight","Table","Scan","Compress","Rotate"}){
+        for(String mode:new String[]{"View","Add text","Edit text","Draw","Highlight","Sign","Comment","Table","Scan","Compress","Rotate"}){
             toolbar.addView(button(mode,mode.equals(tool),()->finishTyping(()->select(mode))));
         }
     }
@@ -208,17 +225,10 @@ public final class Main extends Activity {
                 PDPage p=d.getPage(page);p.setRotation((p.getRotation()+90)%360);return Pdf.save(d);}});return;
             case "Edit text":edit();return;
             case "Table":Tables.choose(this);return;
-            default:tool=m;tools();status.setText(m.equals("Add text")?"Tap anywhere on the page to type":"");
+            default:tool=m;tools();status.setText(m.equals("Add text")?"Tap anywhere on the page to type":m.equals("Sign")?"Tap the page to place a signature":m.equals("Comment")?"Tap the page to add a comment":"");
         }
     }
-    void more(){
-        finishTyping(()->{
-            String[] labels={"Table","Scan another page","Photo from gallery","Compress PDF","Rotate","Direct USB print"};
-            new AlertDialog.Builder(this).setTitle("Page tools").setItems(labels,(d,i)->{
-                if(i==2)pick(PHOTO);else if(i==5)Printing.usb(this);else select(new String[]{"Table","Scan","","Compress","Rotate"}[i]);
-            }).show();
-        });
-    }
+    void more(){finishTyping(()->new Workspace(this).tools());}
     static Bitmap renderPage(Context c,byte[] bytes,int n,int edge)throws IOException{
         File f=File.createTempFile("render",".pdf",c.getCacheDir());
         try{
@@ -235,7 +245,9 @@ public final class Main extends Activity {
     void render(Runnable after){
         counter.setText((page+1)+" / "+count);
         work("Loading…",()->renderPage(this,data,page,2100),image->{
-            paper.bitmap=image;paper.fit();if(after!=null)after.run();
+            paper.bitmap=image;paper.fit();
+            if(currentFile!=null&&!dirty)new Recent(this).position(currentFile,page);
+            if(after!=null)after.run();
         });
     }
     void go(int delta){finishTyping(()->{if(page+delta>=0&&page+delta<count){page+=delta;render();}});}
@@ -247,14 +259,20 @@ public final class Main extends Activity {
     void apply(byte[] b,int index)throws Exception{apply(b,index,null);}
     void apply(byte[] b,int index,Runnable after)throws Exception{
         int n=pageCount(b);
-        past.push(data);long total=0;for(byte[] x:past)total+=x.length;
-        while(past.size()>1&&(past.size()>20||total>50000000))total-=past.removeLast().length;
-        future.clear();dirty=true;data=b;page=index;count=n;render(after);
+        past.push(new Snapshot(this));long total=0;for(Snapshot x:past)total+=x.bytes.length;
+        while(past.size()>1&&(past.size()>20||total>50000000))total-=past.removeLast().bytes.length;
+        future.clear();revision=++nextRevision;dirty=true;data=b;page=index;count=n;render(after);
     }
-    void travel(ArrayDeque<byte[]> from,ArrayDeque<byte[]> to){
+    void travel(ArrayDeque<Snapshot> from,ArrayDeque<Snapshot> to){
         if(entry!=null){discard();return;}
         if(from.isEmpty())return;
-        try{int n=pageCount(from.peek());to.push(data);data=from.pop();count=n;page=Math.min(page,count-1);dirty=true;render();}
+        try{
+            Snapshot target=from.peek();
+            int n=pageCount(target.bytes);
+            to.push(new Snapshot(this));from.pop();
+            data=target.bytes;count=n;page=Math.min(target.page,count-1);
+            revision=target.revision;dirty=revision!=savedRevision;render();
+        }
         catch(Exception e){failed(e);}
     }
     void leave(){
@@ -387,6 +405,8 @@ public final class Main extends Activity {
             float[] pt={(x-rect.left)/rect.width(),(y-rect.top)/rect.height()};
             if(tool.equals("View")&&act==2){dx+=x-lastX;dy+=y-lastY;invalidate();}
             if(rect.contains(x,y)){
+                if(tool.equals("Comment")&&act==1)Notes.add(Main.this,pt);
+                if(tool.equals("Sign")&&act==1)Notes.pad(Main.this,pt);
                 if(tool.equals("Add text")&&act==1)finishTyping(()->type(x,y,pt));
                 if((tool.equals("Draw")||tool.equals("Highlight"))&&(act==0||act==2)){path.add(pt);invalidate();}
             }

@@ -452,6 +452,41 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn(VERSION,window.windowTitle())
         window.close()
 
+    def test_recent_same_filename_in_different_folders_survives_eviction(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            ini = str(root/"isolated.ini")
+            def reload_recent():
+                return RecentFiles(QSettings(ini, QSettings.Format.IniFormat))
+
+            with pdf.open() as doc:
+                for _ in range(4):
+                    doc.new_page()
+                sample = doc.tobytes()
+            paths = [root/f"भाग {i}"/"Invoice.pdf" for i in range(13)]
+            recent = reload_recent()
+            for path in paths:
+                path.parent.mkdir()
+                path.write_bytes(sample)
+            for path in paths[:12]:
+                recent.record(path, 1)
+            # Reopening the oldest entry should protect it from eviction.
+            recent.record(paths[0].with_name("INVOICE.PDF"), 3)
+            recent.record(paths[12], 2)
+            recent = reload_recent()
+            self.assertEqual(len(recent.entries), 12)
+            self.assertEqual([recent.page(path) for path in paths], [3, 0]+[1]*10+[2])
+            self.assertEqual(Path(recent.entries[0]["path"]), paths[12].resolve())
+            recent.forget(paths[0])
+            recent = reload_recent()
+            self.assertEqual(len(recent.entries), 11)
+            self.assertEqual(recent.page(paths[0]), 0)
+            self.assertEqual(recent.page(paths[12]), 2)
+            recent.clear()
+            self.assertEqual(reload_recent().entries, [])
+            for path in paths:
+                self.assertEqual(path.read_bytes(), sample)
+
     def test_invalid_recent_settings(self):
         with TemporaryDirectory() as folder:
             settings=QSettings(str(Path(folder)/"settings.ini"),QSettings.Format.IniFormat)

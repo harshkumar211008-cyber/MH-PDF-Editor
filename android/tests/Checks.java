@@ -10,6 +10,17 @@ import com.tom_roush.pdfbox.pdmodel.*;
 public final class Checks extends Instrumentation {
     public void onCreate(Bundle bundle){super.onCreate(bundle);start();}
     static void require(boolean ok,String msg){if(!ok)throw new AssertionError(msg);}
+    android.view.View find(android.view.View root,String name){
+        if(root instanceof android.widget.Button&&name.contentEquals(((android.widget.Button)root).getText()))return root;
+        if(root instanceof android.view.ViewGroup){
+            android.view.ViewGroup views=(android.view.ViewGroup)root;
+            for(int i=0;i<views.getChildCount();i++){
+                android.view.View result=find(views.getChildAt(i),name);
+                if(result!=null)return result;
+            }
+        }
+        return null;
+    }
     void idle(Main activity)throws Exception{
         for(int i=0;i<200;i++){
             waitForIdleSync();
@@ -32,6 +43,70 @@ public final class Checks extends Instrumentation {
             try(PDDocument doc=PDDocument.load(sample)){
                 require(Pdf.strings(doc.getPage(0),-1,null,doc).contains("Revised heading"),"Replacement missing");
             }
+            require(Pages.find(sample,"revised",false).equals(Arrays.asList(0)),"Find text");
+            require(Pages.find(sample,"revised",true).isEmpty(),"Match case");
+            byte[] sheets=Pages.blank(612,792,3,1,1);
+            try(PDDocument d=PDDocument.load(sheets)){
+                require(d.getNumberOfPages()==3&&d.getPage(0).getMediaBox().getWidth()==612,"New document");
+                require(d.getPage(1).hasContents(),"Grid missing");
+            }
+            byte[] copy=Pages.change(sample,0,"Duplicate",1);
+            byte[] rotated=Pages.change(copy,1,"Rotate",1);
+            byte[] moved=Pages.change(rotated,1,"Move",0);
+            try(PDDocument d=PDDocument.load(moved)){
+                require(d.getNumberOfPages()==2&&d.getPage(0).getRotation()==90&&d.getPage(1).getRotation()==0,"Independent pages");
+            }
+            require(m.pageCount(Pages.change(moved,0,"Delete",0))==1,"Delete");
+            try{Pages.change(sample,0,"Delete",0);throw new AssertionError("Deleted final page");}
+            catch(java.io.IOException expected){require(expected.getMessage().contains("one page"),"Last page warning");}
+            Recent recent=new Recent(m);
+            recent.clear();
+            for(int i=0;i<14;i++)recent.record(android.net.Uri.parse("content://synthetic/"+i),"Sample "+i);
+            recent.record(android.net.Uri.parse("content://synthetic/8"),"Reopened");
+            Recent restored=new Recent(m);
+            require(restored.items.size()==12&&restored.items.get(0).name.equals("Reopened"),"Recent order and cap");
+            restored.clear();
+            require(new Recent(m).items.isEmpty(),"Clear recent");
+            byte[] note=Notes.write(rotated,1,.5f,.3f,"Review this",-1);
+            require(Notes.read(note,1).contains("Review this"),"Comment missing");
+            require(Notes.read(Notes.write(note,1,0,0,null,0),1).isEmpty(),"Comment delete");
+            Bitmap signature=Bitmap.createBitmap(400,120,Bitmap.Config.ARGB_8888);
+            new Canvas(signature).drawLine(20,20,380,90,new Paint());
+            byte[] signed=Notes.sign(sample,0,.6f,.3f,signature);
+            try(PDDocument doc=PDDocument.load(signed)){
+                require(doc.getPage(0).getResources().getXObjectNames().iterator().hasNext(),"Drawn signature");
+            }
+            java.io.File temp=java.io.File.createTempFile("fixture",".pdf",m.getCacheDir());
+            try{
+                try(java.io.FileOutputStream out=new java.io.FileOutputStream(temp)){out.write(sample);}
+                restored.record(android.net.Uri.fromFile(temp),"Fixture.pdf");
+                runOnMainSync(()->m.home(false));idle(m);
+                require(find(m.root,"Open PDF")!=null&&find(m.root,"New PDF")!=null,"Home actions");
+                runOnMainSync(()->find(m.root,"Fixture.pdf").performClick());idle(m);
+                require(Arrays.equals(m.data,sample)&&m.paper.bitmap!=null,"Reopen from Recent");
+                require(find(m.root,"All tools")!=null,"All tools unavailable");
+                runOnMainSync(()->new Workspace(m).run("Duplicate"));idle(m);
+                require(m.count==2&&m.page==1,"Duplicate via tools");
+                runOnMainSync(()->m.travel(m.past,m.future));idle(m);
+                require(m.count==1&&Arrays.equals(m.data,sample),"Page undo");
+                require(!m.dirty,"Undo to original should be clean");
+                runOnMainSync(()->m.travel(m.future,m.past));idle(m);
+                require(m.count==2&&m.page==1&&m.dirty,"Redo must restore duplicate page and changes");
+                runOnMainSync(()->m.home(false));idle(m);
+                try(java.io.FileOutputStream out=new java.io.FileOutputStream(temp)){out.write(sheets);}
+                runOnMainSync(()->find(m.root,"Fixture.pdf").performClick());idle(m);
+                runOnMainSync(()->m.go(2));idle(m);
+                runOnMainSync(m::leave);idle(m);
+                runOnMainSync(()->find(m.root,"Fixture.pdf").performClick());idle(m);
+                require(m.page==2,"Recent should resume on last viewed page");
+                runOnMainSync(m::leave);idle(m);
+                try(java.io.FileOutputStream out=new java.io.FileOutputStream(temp)){out.write(sample);}
+                runOnMainSync(()->find(m.root,"Fixture.pdf").performClick());idle(m);
+                require(m.page==0&&m.count==1,"Recent must clamp after file shrinks");
+                runOnMainSync(m::leave);idle(m);
+                runOnMainSync(()->find(m.root,"Clear list").performClick());idle(m);
+                require(temp.isFile()&&new Recent(m).items.isEmpty(),"Clear list keeps files");
+            }finally{if(!temp.delete())throw new java.io.IOException("Temporary fixture cleanup");}
             byte[] first=sample;
             runOnMainSync(()->{try{m.open(first,false);}catch(Exception e){throw new RuntimeException(e);}});idle(m);
             require(m.paper.bitmap!=null,"page render");
