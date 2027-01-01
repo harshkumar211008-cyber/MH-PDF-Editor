@@ -32,6 +32,39 @@ public final class Checks extends Instrumentation {
             try(PDDocument doc=PDDocument.load(sample)){
                 require(Pdf.strings(doc.getPage(0),-1,null,doc).contains("Revised heading"),"Replacement missing");
             }
+            require(Pages.find(sample,"revised",false).equals(Arrays.asList(0)),"Find text");
+            require(Pages.find(sample,"revised",true).isEmpty(),"Match case");
+            byte[] sheets=Pages.blank(612,792,3,1,1);
+            try(PDDocument d=PDDocument.load(sheets)){
+                require(d.getNumberOfPages()==3&&d.getPage(0).getMediaBox().getWidth()==612,"New document");
+                require(d.getPage(1).hasContents(),"Grid missing");
+            }
+            byte[] copy=Pages.change(sample,0,"Duplicate",1);
+            byte[] rotated=Pages.change(copy,1,"Rotate",1);
+            byte[] moved=Pages.change(rotated,1,"Move",0);
+            try(PDDocument d=PDDocument.load(moved)){
+                require(d.getNumberOfPages()==2&&d.getPage(0).getRotation()==90&&d.getPage(1).getRotation()==0,"Independent pages");
+            }
+            require(m.pageCount(Pages.change(moved,0,"Delete",0))==1,"Delete");
+            try{Pages.change(sample,0,"Delete",0);throw new AssertionError("Deleted final page");}
+            catch(java.io.IOException expected){require(expected.getMessage().contains("one page"),"Last page warning");}
+            Recent recent=new Recent(m);
+            recent.clear();
+            for(int i=0;i<14;i++)recent.record(android.net.Uri.parse("content://synthetic/"+i),"Sample "+i);
+            recent.record(android.net.Uri.parse("content://synthetic/8"),"Reopened");
+            Recent restored=new Recent(m);
+            require(restored.items.size()==12&&restored.items.get(0).name.equals("Reopened"),"Recent order and cap");
+            restored.clear();
+            require(new Recent(m).items.isEmpty(),"Clear recent");
+            byte[] note=Notes.write(rotated,1,.5f,.3f,"Review this",-1);
+            require(Notes.read(note,1).contains("Review this"),"Comment missing");
+            require(Notes.read(Notes.write(note,1,0,0,null,0),1).isEmpty(),"Comment delete");
+            Bitmap signature=Bitmap.createBitmap(400,120,Bitmap.Config.ARGB_8888);
+            new Canvas(signature).drawLine(20,20,380,90,new Paint());
+            byte[] signed=Notes.sign(sample,0,.6f,.3f,signature);
+            try(PDDocument doc=PDDocument.load(signed)){
+                require(doc.getPage(0).getResources().getXObjectNames().iterator().hasNext(),"Drawn signature");
+            }
             byte[] first=sample;
             runOnMainSync(()->{try{m.open(first,false);}catch(Exception e){throw new RuntimeException(e);}});idle(m);
             require(m.paper.bitmap!=null,"page render");
