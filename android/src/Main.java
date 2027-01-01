@@ -404,7 +404,9 @@ public final class Main extends Activity {
     }
     final class Paper extends View {
         int points;
-        Bitmap bitmap;float zoom=1,dx,dy,lastX,lastY;boolean multi;
+        Bitmap bitmap;float zoom=1,dx,dy,lastX,lastY;
+        boolean multi,dragging;
+        final int slop=ViewConfiguration.get(Main.this).getScaledTouchSlop();
         RectF rect=new RectF();Paint paint=new Paint(3);ArrayList<float[]> path=new ArrayList<>();
         ScaleGestureDetector scale=new ScaleGestureDetector(Main.this,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
             public boolean onScale(ScaleGestureDetector d){
@@ -442,12 +444,36 @@ public final class Main extends Activity {
         public boolean onTouchEvent(MotionEvent e){
             if(bitmap==null||busy)return true;
             int act=e.getActionMasked();float x=e.getX(),y=e.getY();
-            if(act==0){lastX=x;lastY=y;multi=false;path.clear();}
+            if(act==MotionEvent.ACTION_DOWN){
+                lastX=x;lastY=y;multi=false;dragging=false;path.clear();
+            }
+            int fingers=e.getPointerCount();
+            if(fingers>1){
+                // Translate the old focal point before scaling around the new one.
+                float cx=0,cy=0;
+                int skip=act==MotionEvent.ACTION_POINTER_UP?e.getActionIndex():-1;
+                for(int i=0;i<fingers;i++)if(i!=skip){cx+=e.getX(i);cy+=e.getY(i);}
+                int count=skip<0?fingers:fingers-1;
+                cx/=count;cy/=count;
+                if(multi&&act==MotionEvent.ACTION_MOVE){dx+=cx-lastX;dy+=cy-lastY;}
+                lastX=cx;lastY=cy;multi=true;path.clear();invalidate();
+            }
             scale.onTouchEvent(e);
-            if(e.getPointerCount()>1){multi=true;path.clear();invalidate();}
-            if(multi)return true;
+            if(act==MotionEvent.ACTION_CANCEL){path.clear();invalidate();return true;}
+            if(fingers>1)return true;
+            boolean ink=tool.equals("Draw")||tool.equals("Highlight");
+            if(multi||!ink){
+                if(act==MotionEvent.ACTION_MOVE||act==MotionEvent.ACTION_UP){
+                    if(!multi&&!dragging&&Math.hypot(x-lastX,y-lastY)<=slop){
+                        if(act==MotionEvent.ACTION_MOVE)return true;
+                    }else{
+                        dragging=true;
+                        dx+=x-lastX;dy+=y-lastY;lastX=x;lastY=y;invalidate();return true;
+                    }
+                }
+                if(multi||dragging)return true;
+            }
             float[] pt={(x-rect.left)/rect.width(),(y-rect.top)/rect.height()};
-            if(tool.equals("View")&&act==2){dx+=x-lastX;dy+=y-lastY;invalidate();}
             if(rect.contains(x,y)){
                 if(tool.equals("Comment")&&act==1)Notes.add(Main.this,pt);
                 if(tool.equals("Sign")&&act==1)Notes.pad(Main.this,pt);

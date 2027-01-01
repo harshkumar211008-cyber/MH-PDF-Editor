@@ -53,6 +53,42 @@ public final class Checks extends Instrumentation {
         }
         throw new AssertionError("operation timed out");
     }
+    void touch(Main m,int action,float... xy){
+        int n=xy.length/2;
+        android.view.MotionEvent.PointerProperties[] props=new android.view.MotionEvent.PointerProperties[n];
+        android.view.MotionEvent.PointerCoords[] points=new android.view.MotionEvent.PointerCoords[n];
+        for(int i=0;i<n;i++){
+            props[i]=new android.view.MotionEvent.PointerProperties();props[i].id=i;
+            props[i].toolType=android.view.MotionEvent.TOOL_TYPE_FINGER;
+            points[i]=new android.view.MotionEvent.PointerCoords();
+            points[i].x=xy[i*2];points[i].y=xy[i*2+1];points[i].pressure=1;points[i].size=1;
+        }
+        android.view.MotionEvent e=android.view.MotionEvent.obtain(0,android.os.SystemClock.uptimeMillis(),action,n,props,points,0,0,1,1,0,0,android.view.InputDevice.SOURCE_TOUCHSCREEN,0);
+        try{m.paper.dispatchTouchEvent(e);}finally{e.recycle();}
+    }
+    void panChecks(Main m)throws Exception{
+        runOnMainSync(()->{
+            m.select("Add text");m.paper.zoom=3;m.paper.invalidate();
+        });
+        waitForIdleSync();Thread.sleep(200);
+        runOnMainSync(()->{
+            float x=m.paper.getWidth()/2f,y=m.paper.getHeight()/2f;
+            touch(m,0,x,y);touch(m,2,x+90,y-60);touch(m,1,x+90,y-60);
+            require(m.entry==null&&m.paper.dx==90&&m.paper.dy==-60,"One finger drag must pan without placing text");
+            m.select("Draw");
+            touch(m,0,x-150,y);touch(m,261,x-150,y,x+150,y);
+            touch(m,2,x-210,y+40,x+90,y+40);
+            touch(m,262,x-210,y+40,x+90,y+40);touch(m,1,x-210,y+40);
+            require(m.paper.dx==30&&m.paper.dy==-20&&m.paper.zoom==3,"Two fingers must translate at constant zoom");
+            require(m.past.isEmpty()&&m.paper.path.isEmpty(),"Pan added ink");
+            touch(m,0,x-150,y);touch(m,261,x-150,y,x+150,y);
+            touch(m,2,x-190,y,x+190,y);touch(m,2,x-240,y,x+240,y);
+            touch(m,2,x-290,y,x+290,y);touch(m,262,x-290,y,x+290,y);touch(m,1,x-290,y);
+            require(m.paper.zoom>3&&m.paper.zoom<=5,"Pinch must still zoom");
+            m.select("View");m.paper.fit();
+        });
+        idle(m);
+    }
     void inlineTyping(Main m)throws Exception{
         runOnMainSync(()->{
             m.select("Add text");
@@ -375,6 +411,7 @@ public final class Checks extends Instrumentation {
             runOnMainSync(()->{try{m.open(first,false);}catch(Exception e){throw new RuntimeException(e);}});idle(m);
             require(m.paper.bitmap!=null,"page render");
             require(!m.updates.canStart(),"Update interrupted document");
+            panChecks(m);
             inlineTyping(m);
             require(Arrays.equals(first,m.data),"Inline undo changed document");
             runOnMainSync(()->{m.select("Add text");m.type(64,200,new float[]{.1f,.52f});m.entry.setText("Added label");m.flags=15;m.finishTyping(null);});idle(m);
