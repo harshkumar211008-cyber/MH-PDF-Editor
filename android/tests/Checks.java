@@ -8,7 +8,31 @@ import org.json.*;
 import com.tom_roush.pdfbox.pdmodel.*;
 
 public final class Checks extends Instrumentation {
-    public void onCreate(Bundle bundle){super.onCreate(bundle);start();}
+    boolean virtualCamera;
+    public void onCreate(Bundle bundle){
+        super.onCreate(bundle);
+        virtualCamera=bundle!=null&&"yes".equals(bundle.getString("emulatorScan"))&&(Build.FINGERPRINT.contains("generic")||Build.MODEL.contains("sdk"));
+        start();
+    }
+    void captureUI(Main m,String name)throws Exception{
+        waitForIdleSync();Thread.sleep(600);
+        Bitmap b=getUiAutomation().takeScreenshot();
+        try(java.io.FileOutputStream out=new java.io.FileOutputStream(new java.io.File(m.getExternalFilesDir(null),name+".png"))){
+            require(b.compress(Bitmap.CompressFormat.PNG,100,out),"Preview capture");b.recycle();
+        }
+    }
+    void virtualScan(Main m)throws Exception{
+        runOnMainSync(()->{m.launch(0);m.studio.auto=false;m.studio.lens.automatic=false;});
+        for(int i=0;i<60&&m.studio.lens.camera==null;i++){Thread.sleep(150);waitForIdleSync();}
+        require(m.studio.lens.camera!=null,"Virtual camera failed to start");
+        captureUI(m,"android-camera");
+        runOnMainSync(()->m.studio.lens.shoot());
+        for(int i=0;i<100&&m.studio.pages.isEmpty();i++){Thread.sleep(150);waitForIdleSync();}
+        require(m.studio.pages.size()==1,"Virtual camera failed to capture");
+        runOnMainSync(()->m.studio.back());idle(m);
+        require(find(m.studio.box,"Retake")!=null,"Review captured photo");
+        runOnMainSync(()->m.studio.dialog.dismiss());idle(m);
+    }
     static void require(boolean ok,String msg){if(!ok)throw new AssertionError(msg);}
     android.view.View find(android.view.View root,String name){
         if(root instanceof android.widget.Button&&name.contentEquals(((android.widget.Button)root).getText()))return root;
@@ -269,7 +293,9 @@ public final class Checks extends Instrumentation {
                 require(temp.isFile()&&new Recent(m).items.isEmpty(),"Clear list keeps files");
             }finally{if(!temp.delete())throw new java.io.IOException("Temporary fixture cleanup");}
             converters(m,sample);
+            if(virtualCamera)virtualScan(m);
             runOnMainSync(()->m.launch(2));idle(m);
+            if(virtualCamera)captureUI(m,"android-id");
             require(find(m.studio.box,"Start scan")!=null,"ID layout preview");
             for(int side=0;side<2;side++){
                 runOnMainSync(()->m.studio.process(()->{
@@ -281,6 +307,7 @@ public final class Checks extends Instrumentation {
             runOnMainSync(()->find(m.studio.box,"Grayscale").performClick());idle(m);
             require(m.studio.pages.get(1).filter==4&&m.studio.pages.get(0).filter==1,"Per-page filters");
             runOnMainSync(()->find(m.studio.box,"A4 preview").performClick());idle(m);
+            if(virtualCamera)captureUI(m,"android-review");
             require(m.studio.layout,"A4 preview");
             runOnMainSync(()->find(m.studio.box,"Done").performClick());idle(m);
             require(m.studio==null&&m.count==1&&m.dirty,"Scan to editable PDF");

@@ -38,7 +38,7 @@ jobs:
           set -eo pipefail
           tools="$ANDROID_HOME/build-tools/35.0.0"
           adb start-server
-          "$ANDROID_HOME/emulator/emulator" -avd mh -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 -no-metrics -cores 2 >/tmp/emulator.log 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -avd mh -camera-back emulated -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 -no-metrics -cores 2 >/tmp/emulator.log 2>&1 &
           emu=$!
           trap 'tail -30 /tmp/emulator.log; kill "$emu" || true' EXIT
           for variant in release checks; do
@@ -102,8 +102,12 @@ jobs:
             fi
             adb shell am force-stop com.mh.pdfeditor
           done
-          timeout 180 adb shell am instrument -w com.mh.pdfeditor/.Checks | tee /tmp/results
+          adb shell pm grant com.mh.pdfeditor android.permission.CAMERA
+          timeout 180 adb shell am instrument -w -e emulatorScan yes com.mh.pdfeditor/.Checks | tee /tmp/results
           grep -q MH_NATIVE_PASS /tmp/results || { adb logcat -d -s AndroidRuntime:E MH_TEST:E MHPDF:W; exit 1; }
+          for screen in android-camera android-id android-review; do
+            adb pull "/sdcard/Android/data/com.mh.pdfeditor/files/$screen.png" "/tmp/$screen.png"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
