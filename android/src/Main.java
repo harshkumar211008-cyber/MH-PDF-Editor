@@ -100,7 +100,7 @@ public final class Main extends Activity {
     }
     void reset(){
         root.removeAllViews();if(status.getParent()!=null)((ViewGroup)status.getParent()).removeView(status);
-        status.setText("");entry=null;
+        status.setText("");entry=null;editing=null;unedited=null;
     }
     void home(boolean intro){
         copyName="MH-copy.pdf";reset();currentFile=null;data=null;dirty=false;page=count=0;past.clear();future.clear();paper=null;stage=null;

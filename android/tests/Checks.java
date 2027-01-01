@@ -439,6 +439,11 @@ public final class Checks extends Instrumentation {
             require(!m.updates.canStart(),"Update interrupted document");
             directEdit(m);
             require(Arrays.equals(first,m.data),"Direct edit undo");
+            runOnMainSync(()->m.editAt(new float[]{.1f,.18f}));idle(m);
+            require(m.editing!=null&&m.unedited!=null,"Edit preview must be active");
+            runOnMainSync(()->m.home(false));idle(m);
+            require(m.entry==null&&m.editing==null&&m.unedited==null,"Old line leaked into next document");
+            runOnMainSync(()->{try{m.open(first,false);}catch(Exception e){throw new RuntimeException(e);}});idle(m);
             panChecks(m);
             inlineTyping(m);
             require(Arrays.equals(first,m.data),"Inline undo changed document");
