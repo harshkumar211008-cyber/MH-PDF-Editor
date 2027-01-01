@@ -95,6 +95,7 @@ public final class Main extends Activity {
                 v.setPadding(a.left,a.top,a.right,a.bottom);
             }return i;
         });
+        letter=getSharedPreferences("scanner",0).getBoolean("letter",false);
         converters=new Converters(this);updates=new AppUpdate(this);status=label("",13,false);home(b==null);
     }
     void reset(){
@@ -106,7 +107,7 @@ public final class Main extends Activity {
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
         LinearLayout box=col();box.setGravity(Gravity.CENTER_HORIZONTAL);
         box.setPadding(dp(16),dp(10),dp(16),dp(18));
-        design.header(box,scroll,intro);
+        design.header(box,intro);
         box.addView(status,match,wrap);
         converters.home(box);
         new Recent(this).show(box);
