@@ -76,6 +76,47 @@ public final class Checks extends Instrumentation {
         runOnMainSync(()->m.updates.prefs.edit().putBoolean("auto",false).apply());
         runOnMainSync(()->{m.busy=true;require(!m.updates.canStart(),"Update interrupted work");m.busy=false;});
     }
+    byte[] archive(String... parts)throws Exception{
+        java.io.ByteArrayOutputStream stream=new java.io.ByteArrayOutputStream();
+        try(java.util.zip.ZipOutputStream z=new java.util.zip.ZipOutputStream(stream)){
+            for(int i=0;i<parts.length;i+=2)OfficeOut.add(z,parts[i],parts[i+1]);
+        }
+        return stream.toByteArray();
+    }
+    void importChecks(Main m)throws Exception{
+        String slide="<p:sld xmlns:p='urn:p' xmlns:a='urn:a'><a:p><a:r><a:t>Example slide ";
+        String tail="</a:t></a:r></a:p></p:sld>";
+        byte[] deck=archive("ppt/slides/slide10.xml",slide+"10"+tail,"ppt/slides/slide2.xml",slide+"2"+tail);
+        byte[] output=Conversion.document(m,deck,"pptx");
+        require(m.pageCount(output)==2&&Pages.find(output,"Example slide 2",true).equals(Arrays.asList(0)),"Slide order");
+        byte[] sheet=archive("xl/sharedStrings.xml","<sst><si><t>Invoice</t></si></sst>",
+            "xl/worksheets/sheet1.xml","<worksheet><row><c r='A1' t='s'><v>0</v></c><c r='C1'><v>900</v></c></row></worksheet>");
+        require(OfficeIn.text(sheet,"xlsx").contains("Invoice\t\t900"),"Spreadsheet shared strings and gaps");
+        for(String ext:new String[]{"odt","ods","odp"}){
+            byte[] data=archive("content.xml","<doc xmlns:text='urn:t'><text:p>Invoice &amp; items</text:p></doc>");
+            require(OfficeIn.text(data,ext).contains("Invoice & items"),"OpenDocument "+ext);
+        }
+        java.io.File file=java.io.File.createTempFile("photo",".jpg",m.getCacheDir());
+        try{
+            Bitmap image=Bitmap.createBitmap(320,230,Bitmap.Config.ARGB_8888);image.eraseColor(Color.YELLOW);
+            try(java.io.FileOutputStream out=new java.io.FileOutputStream(file)){out.write(Conversion.encode(image,"jpg",92));}
+            image.recycle();
+            android.net.Uri uri=android.net.Uri.fromFile(file);
+            require(m.pageCount(Conversion.photos(m,Arrays.asList(uri,uri)))==2,"Two photos to PDF");
+            long before=file.length();
+            runOnMainSync(()->{
+                m.converters.inputs.add(uri);m.converters.pending=new byte[]{5};
+                require(!m.updates.canStart(),"Update while saving conversion");
+                m.converters.save(uri);
+            });
+            require(file.length()==before,"Original image overwritten");
+            runOnMainSync(()->{
+                m.converters.pending=new byte[]{5};
+                m.converters.result(Converters.SAVE,Activity.RESULT_CANCELED,null);
+                require(m.converters.pending==null&&m.converters.inputs.isEmpty(),"Save cancellation");
+            });
+        }finally{if(!file.delete())throw new java.io.IOException("Synthetic photo cleanup");}
+    }
     void converters(Main m,byte[] pdf)throws Exception{
         for(String name:new String[]{"Image KB / MB","PDF KB / MB","Documents to PDF","PDF to files"})
             require(find(m.root,name)!=null,"Missing home action "+name);
@@ -210,6 +251,7 @@ public final class Checks extends Instrumentation {
                 require(temp.isFile()&&new Recent(m).items.isEmpty(),"Clear list keeps files");
             }finally{if(!temp.delete())throw new java.io.IOException("Temporary fixture cleanup");}
             converters(m,sample);
+            importChecks(m);
             byte[] first=sample;
             runOnMainSync(()->{try{m.open(first,false);}catch(Exception e){throw new RuntimeException(e);}});idle(m);
             require(m.paper.bitmap!=null,"page render");
