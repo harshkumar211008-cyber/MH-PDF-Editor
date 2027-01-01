@@ -89,7 +89,21 @@ public final class Checks extends Instrumentation {
                 require(m.count==2&&m.page==1,"Duplicate via tools");
                 runOnMainSync(()->m.travel(m.past,m.future));idle(m);
                 require(m.count==1&&Arrays.equals(m.data,sample),"Page undo");
+                require(!m.dirty,"Undo to original should be clean");
+                runOnMainSync(()->m.travel(m.future,m.past));idle(m);
+                require(m.count==2&&m.page==1&&m.dirty,"Redo must restore duplicate page and changes");
                 runOnMainSync(()->m.home(false));idle(m);
+                try(java.io.FileOutputStream out=new java.io.FileOutputStream(temp)){out.write(sheets);}
+                runOnMainSync(()->find(m.root,"Fixture.pdf").performClick());idle(m);
+                runOnMainSync(()->m.go(2));idle(m);
+                runOnMainSync(m::leave);idle(m);
+                runOnMainSync(()->find(m.root,"Fixture.pdf").performClick());idle(m);
+                require(m.page==2,"Recent should resume on last viewed page");
+                runOnMainSync(m::leave);idle(m);
+                try(java.io.FileOutputStream out=new java.io.FileOutputStream(temp)){out.write(sample);}
+                runOnMainSync(()->find(m.root,"Fixture.pdf").performClick());idle(m);
+                require(m.page==0&&m.count==1,"Recent must clamp after file shrinks");
+                runOnMainSync(m::leave);idle(m);
                 runOnMainSync(()->find(m.root,"Clear list").performClick());idle(m);
                 require(temp.isFile()&&new Recent(m).items.isEmpty(),"Clear list keeps files");
             }finally{if(!temp.delete())throw new java.io.IOException("Temporary fixture cleanup");}
