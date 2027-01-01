@@ -28,18 +28,18 @@ final class Converters {
     }
     static String size(long n){return String.format(Locale.ROOT,n>=1000000?"%.2f MB":"%.2f KB",n/(n>=1000000?1000000d:1000d));}
     void home(LinearLayout box){
-        TextView label=m.label("Convert & resize",17,true);label.setTextColor(Main.RED);
-        label.setGravity(Gravity.START);label.setPadding(0,m.dp(14),0,m.dp(6));box.addView(label,m.match,m.wrap);
-        String[] titles={"Image KB / MB","PDF KB / MB","Documents to PDF","PDF to files"};
-        for(int i=0;i<4;i+=2){
-            LinearLayout row=m.row();row.setPadding(0,0,0,m.dp(6));box.addView(row);
-            for(int j=i;j<i+2;j++){
-                int id=IMAGE+j;
-                Button b=m.button(titles[j],false,()->{if(id==DOCUMENT)documents();else pick(id,false);});
-                b.setMinHeight(m.dp(54));b.setPadding(m.dp(6),m.dp(4),m.dp(6),m.dp(4));
-                m.fill(row,b);if(j==i)row.addView(new View(m),m.dp(6),1);
-            }
-        }
+        Design d=m.design;
+        d.title(box,"Convert & resize");
+        LinearLayout sizes=m.row();
+        m.fill(sizes,d.card("Image KB / MB",R.drawable.mh_fileimage,Design.BLUE,()->pick(IMAGE,false)));
+        d.space(sizes,9);
+        m.fill(sizes,d.card("PDF KB / MB",R.drawable.mh_shrink,Main.RED,()->pick(PDF,false)));
+        box.addView(sizes);d.vertical(box,9);
+        LinearLayout formats=m.row();
+        m.fill(formats,d.card("Documents to PDF",R.drawable.mh_filedown,Design.GREEN,this::documents));
+        d.space(formats,9);
+        m.fill(formats,d.card("PDF to files",R.drawable.mh_fileoutput,Design.VIOLET,()->pick(EXPORT,false)));
+        box.addView(formats);
     }
     void documents(){
         new AlertDialog.Builder(m).setTitle("Documents to PDF")

@@ -120,6 +120,11 @@ public final class Checks extends Instrumentation {
     void converters(Main m,byte[] pdf)throws Exception{
         for(String name:new String[]{"Image KB / MB","PDF KB / MB","Documents to PDF","PDF to files"})
             require(find(m.root,name)!=null,"Missing home action "+name);
+        for(String title:new String[]{"Open PDF","New PDF","Scan to PDF","Photo to PDF","Merge PDFs","Image KB / MB","PDF KB / MB","Documents to PDF","PDF to files"}){
+            android.widget.Button b=(android.widget.Button)find(m.root,title);
+            require(b!=null&&b.getHeight()>=m.dp(48),title+" touch target");
+            require(b.getCompoundDrawables()[0]!=null||b.getCompoundDrawables()[1]!=null,title+" icon");
+        }
         require(Converters.limit("0.25",true)==250000&&Converters.limit("200",false)==200000,"Decimal limits");
         for(String invalid:new String[]{"0","-2","","NaN","Infinity"}){
             try{Converters.limit(invalid,true);throw new AssertionError("Invalid limit");}
@@ -231,6 +236,11 @@ public final class Checks extends Instrumentation {
                 runOnMainSync(()->find(m.root,"Fixture.pdf").performClick());idle(m);
                 require(Arrays.equals(m.data,sample)&&m.paper.bitmap!=null,"Reopen from Recent");
                 require(find(m.root,"All tools")!=null,"All tools unavailable");
+                require(find(m.root,"Edit text")!=null&&find(m.root,"Save copy")!=null,"Editor shortcuts");
+                runOnMainSync(()->find(m.root,"Add text").performClick());idle(m);
+                require(m.tool.equals("Add text")&&find(m.root,"Add text").isSelected(),"Active tool");
+                runOnMainSync(()->find(m.root,"View").performClick());idle(m);
+                require(m.tool.equals("View"),"View restored");
                 runOnMainSync(()->new Workspace(m).run("Duplicate"));idle(m);
                 require(m.count==2&&m.page==1,"Duplicate via tools");
                 runOnMainSync(()->m.travel(m.past,m.future));idle(m);
