@@ -27,6 +27,34 @@ class Updates(unittest.TestCase):
             self.assertEqual(updates.check("6.35.0",Path(folder)), "6.36.0")
             run.assert_called_once()
 
+    def test_interrupted_download_cleans_up_and_allows_retry(self):
+        class Interrupted(BytesIO):
+            def read(self, size=-1):
+                if self.tell():
+                    raise ConnectionResetError("simulated disconnect")
+                return super().read(4)
+
+        interrupted = Interrupted(self.payload)
+        responses = []
+        for stream in (interrupted, BytesIO(self.payload)):
+            responses.extend([BytesIO(self.manifest), BytesIO(self.key.sign(self.manifest)), stream])
+        with TemporaryDirectory() as folder, patch.object(updates, "get", side_effect=responses), \
+                patch.object(updates, "install") as install:
+            root = Path(folder)
+            sentinel = root/"keep.txt"
+            sentinel.write_bytes(b"unrelated fixture")
+            with self.assertRaises(ConnectionResetError):
+                updates.check("6.35.0", root)
+            self.assertTrue(interrupted.closed)
+            install.assert_not_called()
+            self.assertEqual(list(root.iterdir()), [sentinel])
+
+            install.side_effect = lambda path: self.assertEqual(path.read_bytes(), self.payload)
+            self.assertEqual(updates.check("6.35.0", root), "6.36.0")
+            install.assert_called_once()
+            self.assertEqual(list(root.iterdir()), [sentinel])
+            self.assertEqual(sentinel.read_bytes(), b"unrelated fixture")
+
     def test_home_button(self):
         from PySide6.QtCore import Qt
         from PySide6.QtTest import QTest

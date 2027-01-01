@@ -29,11 +29,60 @@ public final class Checks extends Instrumentation {
         }
         throw new AssertionError("operation timed out");
     }
+    void checkUpdates(Main m)throws Exception{
+        byte[] bytes="synthetic apk".getBytes("UTF-8");
+        String sha=AppUpdate.digest(bytes);
+        JSONObject meta=new JSONObject().put("versionCode",5).put("size",bytes.length).put("sha256",sha).put("tag","v6.36.5");
+        AppUpdate.Release r=new AppUpdate.Release(meta);
+        require(r.newer(4)&&!r.newer(5)&&!r.newer(6),"No downgrade or reinstall");
+        java.io.ByteArrayOutputStream copied=new java.io.ByteArrayOutputStream();
+        r.copy(new java.io.ByteArrayInputStream(bytes),copied);
+        require(Arrays.equals(bytes,copied.toByteArray()),"Download changed");
+        for(byte[] bad:new byte[][]{new byte[0],new byte[bytes.length],new byte[bytes.length+1]}){
+            try{r.copy(new java.io.ByteArrayInputStream(bad),new java.io.ByteArrayOutputStream());throw new AssertionError("Bad download accepted");}
+            catch(java.io.IOException expected){require(expected.getMessage()!=null,"Missing verification error");}
+        }
+        try{new AppUpdate.Release(meta.put("tag","../bad"));throw new AssertionError("Invalid tag");}
+        catch(java.io.IOException expected){require(expected.getMessage()!=null,"Missing tag error");}
+        java.io.File own=new java.io.File(m.getApplicationInfo().sourceDir);
+        AppUpdate.verify(m,own,4,3);
+        try{AppUpdate.verify(m,own,5,4);throw new AssertionError("Wrong version accepted");}
+        catch(java.io.IOException expected){require(expected.getMessage()!=null,"Missing version error");}
+        android.content.pm.PackageInstaller pi=m.getPackageManager().getPackageInstaller();
+        byte[] ownBytes=java.nio.file.Files.readAllBytes(own.toPath());
+        AppUpdate.Release installed=new AppUpdate.Release(new JSONObject().put("tag","v6.36.4")
+            .put("versionCode",4).put("size",ownBytes.length).put("sha256",AppUpdate.digest(ownBytes)));
+        int sessionId=pi.createSession(AppUpdate.params(m,installed.size));
+        try(android.content.pm.PackageInstaller.Session session=pi.openSession(sessionId)){
+            AppUpdate.stage(session,own,installed);
+            require(Arrays.asList(session.getNames()).contains("base.apk"),"Installer staging");
+        }finally{pi.abandonSession(sessionId);}
+        require(m.updates.canStart(),"Idle screen should allow updates");
+        java.util.concurrent.atomic.AtomicInteger calls=new java.util.concurrent.atomic.AtomicInteger();
+        m.updates.feed=()->{calls.incrementAndGet();return installed;};
+        runOnMainSync(()->m.updates.check(false));
+        require(calls.get()==0,"Disabled automatic check contacted network");
+        runOnMainSync(()->find(m.root,"Check for updates").performClick());
+        m.updates.worker.submit(()->{}).get(15,java.util.concurrent.TimeUnit.SECONDS);waitForIdleSync();
+        require(calls.get()==1&&m.updates.hint.getText().toString().contains("up to date"),"In-app update result");
+        runOnMainSync(()->{
+            m.updates.prefs.edit().putBoolean("auto",true).remove("last").apply();
+            m.updates.check(false);
+        });
+        m.updates.worker.submit(()->{}).get(15,java.util.concurrent.TimeUnit.SECONDS);waitForIdleSync();
+        runOnMainSync(()->m.updates.check(false));
+        require(calls.get()==2,"Automatic check or six-hour limit failed");
+        runOnMainSync(()->m.updates.prefs.edit().putBoolean("auto",false).apply());
+        runOnMainSync(()->{m.busy=true;require(!m.updates.canStart(),"Update interrupted work");m.busy=false;});
+    }
     public void onStart(){
         Bundle result=new Bundle();
         try{
+            getTargetContext().getSharedPreferences("updater",Context.MODE_PRIVATE).edit().putBoolean("auto",false).commit();
             Main m=(Main)startActivitySync(new Intent(getTargetContext(),Main.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             waitForIdleSync();
+            require(find(m.root,"Check for updates")!=null,"Missing update action");
+            checkUpdates(m);
             byte[] sample=Pdf.create(true);
             try(PDDocument doc=PDDocument.load(sample)){
                 List<String> text=Pdf.strings(doc.getPage(0),1,"Revised heading",doc);
@@ -110,6 +159,7 @@ public final class Checks extends Instrumentation {
             byte[] first=sample;
             runOnMainSync(()->{try{m.open(first,false);}catch(Exception e){throw new RuntimeException(e);}});idle(m);
             require(m.paper.bitmap!=null,"page render");
+            require(!m.updates.canStart(),"Update interrupted document");
             runOnMainSync(()->{m.select("Add text");m.type(64,200,new float[]{.1f,.52f});m.entry.setText("Added label");m.flags=15;m.finishTyping(null);});idle(m);
             require(m.past.size()==1&&m.tool.equals("Add text"),"repeat text");
             runOnMainSync(()->m.travel(m.past,m.future));idle(m);

@@ -283,7 +283,7 @@ class WindowTests(EasyTests):
             self.assertIsNotNone(platform)
             qr = dialog.findChild(QLabel,"mobileQr")
             copy = next(b for b in dialog.findChildren(QPushButton) if b.text().strip()=="Copy link")
-            android = "https://github.com/harshkumar211008-cyber/MH-PDF-Editor/releases/download/v6.36.3/MH-PDF-Editor-Android.apk"
+            android = "https://github.com/harshkumar211008-cyber/MH-PDF-Editor/releases/download/v6.36.4/MH-PDF-Editor-Android.apk"
             self.assertEqual(platform.currentIndex(),0)
             for index,expected in ((0,android),(1,MOBILE_URL),(0,android),(1,MOBILE_URL)):
                 platform.setCurrentIndex(index)

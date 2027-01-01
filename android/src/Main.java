@@ -79,6 +79,9 @@ public final class Main extends Activity {
         android.util.Log.w("MHPDF","Operation failed: "+t.getClass().getSimpleName());
         info(t instanceof OutOfMemoryError?"Try a smaller document.":t.getMessage()==null?"Cannot process this file.":t.getMessage());
     }
+    AppUpdate updates;
+    protected void onResume(){super.onResume();updates.resume();}
+    protected void onPause(){updates.pause();super.onPause();}
     public void onCreate(Bundle b){
         super.onCreate(b);PDFBoxResourceLoader.init(getApplicationContext());
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
@@ -89,7 +92,7 @@ public final class Main extends Activity {
                 v.setPadding(a.left,a.top,a.right,a.bottom);
             }return i;
         });
-        status=label("",13,false);home(b==null);
+        updates=new AppUpdate(this);status=label("",13,false);home(b==null);
     }
     void reset(){
         root.removeAllViews();if(status.getParent()!=null)((ViewGroup)status.getParent()).removeView(status);
@@ -109,11 +112,8 @@ public final class Main extends Activity {
         fill(imports,button("Merge PDFs",false,()->pick(MERGE)));box.addView(imports);
         new Recent(this).show(box);
         tile(box,"Try a sample",false,()->create(true));
-        box.addView(label("MH PDF Editor 1.1.1 · On-device editing",12,false));
-        box.addView(button("Check for updates",false,()->{
-            try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/harshkumar211008-cyber/MH-PDF-Editor/releases/latest")));}
-            catch(ActivityNotFoundException e){info("Open GitHub releases in a browser.");}
-        }));
+        box.addView(label("MH PDF Editor 1.2.0 · On-device editing",12,false));
+        updates.controls(box);
         scroll.addView(box);root.addView(scroll,match,match);
         if(intro&&android.animation.ValueAnimator.areAnimatorsEnabled()){
             for(int i=1;i<box.getChildCount();i++){
@@ -280,7 +280,7 @@ public final class Main extends Activity {
           .setPositiveButton("Discard",(d,i)->home(false)).show();else home(false);
     }
     public void onBackPressed(){if(busy)return;if(entry!=null)discard();else if(data!=null)leave();else super.onBackPressed();}
-    protected void onDestroy(){executor.shutdownNow();super.onDestroy();}
+    protected void onDestroy(){updates.stop();executor.shutdownNow();super.onDestroy();}
     void discard(){
         if(entry!=null)stage.removeView(entry);entry=null;options.removeAllViews();
     }

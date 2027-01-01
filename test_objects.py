@@ -221,6 +221,35 @@ class DataTests(unittest.TestCase):
             self.assertTrue(unrelated.exists())
             self.assertEqual(len(list((data.root/"Backups").iterdir())), appdata.BACKUP_LIMIT+1)
 
+    def test_crash_recovery_isolates_same_named_drafts_and_incomplete_writes(self):
+        with TemporaryDirectory() as root:
+            data = AppData(root)
+            session = Recovery(data)
+            with pdf.open() as doc:
+                doc.new_page().insert_text((40, 50), "First draft")
+                session.write("first", doc.tobytes(), {"name": "Invoice.pdf", "time": "1"})
+                doc.new_page().insert_text((40, 50), "Second draft")
+                session.write("second", doc.tobytes(), {"name": "Invoice.pdf", "time": "2"})
+            # Simulate a third tab interrupted before its sidecar was complete.
+            try:
+                (session.folder/"third.json").write_bytes(b'{"name":')
+                (session.folder/"third.pdf").write_bytes(b"%PDF")
+                (session.folder/"second.pdf.tmp").write_bytes(b"unfinished")
+            finally:
+                session.finish()
+            reader = Recovery(data)
+            newer, older = reader.abandoned()
+            self.assertEqual([newer["name"], older["name"]], ["Invoice.pdf"]*2)
+            with pdf.open(newer["file"]) as recovered:
+                self.assertEqual(len(recovered), 2)
+                self.assertIn("Second draft", recovered[1].get_text())
+            Recovery.forget(newer)
+            remaining, = reader.abandoned()
+            self.assertEqual(remaining, older)
+            with pdf.open(remaining["file"]) as recovered:
+                self.assertEqual(len(recovered), 1)
+                self.assertIn("First draft", recovered[0].get_text())
+
     def test_recovery_ignores_live_windows_and_finds_crashed_ones(self):
         with TemporaryDirectory() as root:
             data = AppData(root)
