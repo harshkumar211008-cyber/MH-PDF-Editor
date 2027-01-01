@@ -80,6 +80,7 @@ public final class Main extends Activity {
         info(t instanceof OutOfMemoryError?"Try a smaller document.":t.getMessage()==null?"Cannot process this file.":t.getMessage());
     }
     AppUpdate updates;
+    Converters converters;
     protected void onResume(){super.onResume();updates.resume();}
     protected void onPause(){updates.pause();super.onPause();}
     public void onCreate(Bundle b){
@@ -92,7 +93,7 @@ public final class Main extends Activity {
                 v.setPadding(a.left,a.top,a.right,a.bottom);
             }return i;
         });
-        updates=new AppUpdate(this);status=label("",13,false);home(b==null);
+        converters=new Converters(this);updates=new AppUpdate(this);status=label("",13,false);home(b==null);
     }
     void reset(){
         root.removeAllViews();if(status.getParent()!=null)((ViewGroup)status.getParent()).removeView(status);
@@ -110,9 +111,10 @@ public final class Main extends Activity {
         choices.setPadding(0,dp(10),0,dp(6));box.addView(choices);
         LinearLayout imports=row();fill(imports,button("Photo to PDF",false,()->pick(PHOTO)));
         fill(imports,button("Merge PDFs",false,()->pick(MERGE)));box.addView(imports);
+        converters.home(box);
         new Recent(this).show(box);
         tile(box,"Try a sample",false,()->create(true));
-        box.addView(label("MH PDF Editor 1.2.0 · On-device editing",12,false));
+        box.addView(label("MH PDF Editor 1.3.0 · On-device editing",12,false));
         updates.controls(box);
         scroll.addView(box);root.addView(scroll,match,match);
         if(intro&&android.animation.ValueAnimator.areAnimatorsEnabled()){
@@ -140,12 +142,13 @@ public final class Main extends Activity {
         try(InputStream in=getContentResolver().openInputStream(uri);ByteArrayOutputStream b=new ByteArrayOutputStream()){
             if(in==null)throw new IOException("File unavailable. Use Open PDF to select it again.");
             byte[] buf=new byte[32768];int n;
-            while((n=in.read(buf))!=-1){if(b.size()+n>50000000)throw new IOException("Choose a PDF under 50 MB.");b.write(buf,0,n);}
+            while((n=in.read(buf))!=-1){if(b.size()+n>50000000)throw new IOException("Choose a file under 50 MB.");b.write(buf,0,n);}
             return b.toByteArray();
         }
     }
     protected void onActivityResult(int id,int code,Intent result){
         super.onActivityResult(id,code,result);
+        if(id>=Converters.IMAGE&&id<=Converters.SAVE){converters.result(id,code,result);return;}
         if(id==CAMERA)revokeUriPermission(Capture.URI,3);
         if(code!=RESULT_OK)return;
         Uri uri=result==null?null:result.getData();

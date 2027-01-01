@@ -108,7 +108,7 @@ final class AppUpdate {
     AppUpdate(Main m){
         this.m=m;prefs=m.getSharedPreferences("updater",Context.MODE_PRIVATE);
     }
-    boolean canStart(){return active&&!m.isFinishing()&&!m.isDestroyed()&&m.data==null&&m.entry==null&&!m.busy&&!installing;}
+    boolean canStart(){return active&&!m.isFinishing()&&!m.isDestroyed()&&m.data==null&&m.entry==null&&m.converters.pending==null&&!m.busy&&!installing;}
     void controls(LinearLayout box){
         Switch auto=new Switch(m);auto.setText("Automatic updates");auto.setChecked(prefs.getBoolean("auto",true));
         auto.setPadding(m.dp(8),m.dp(10),m.dp(8),m.dp(10));box.addView(auto,m.match,m.wrap);
