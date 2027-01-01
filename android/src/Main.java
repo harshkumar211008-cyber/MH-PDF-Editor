@@ -24,7 +24,14 @@ public final class Main extends Activity {
     final ExecutorService executor=Executors.newSingleThreadExecutor();
     LinearLayout root,toolbar,options;TextView status,counter;FrameLayout stage;Paper paper;
     byte[] data;int page,count;String tool="View";boolean busy,dirty,letter;
-    ArrayDeque<byte[]> past=new ArrayDeque<>(),future=new ArrayDeque<>();
+    static final class Snapshot {
+        final byte[] bytes;
+        final int page;
+        final long revision;
+        Snapshot(Main m){bytes=m.data;page=m.page;revision=m.revision;}
+    }
+    ArrayDeque<Snapshot> past=new ArrayDeque<>(),future=new ArrayDeque<>();
+    long revision,savedRevision,nextRevision;
     EditText entry;float[] origin;int face,flags;int size=16;
     int dp(float d){return Math.round(d*getResources().getDisplayMetrics().density);}
     int match=-1,wrap=-2;
@@ -143,7 +150,7 @@ public final class Main extends Activity {
         Uri uri=result==null?null:result.getData();
         if(id==SAVE&&uri!=null){
             work("Saving copy…",()->{try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException("Choose a different save location.");out.write(data);}return new Recent(this).name(uri);},
-                name->{dirty=false;info("Copy saved");new Recent(this).remember(uri,name);});
+                name->{savedRevision=revision;dirty=false;info("Copy saved");new Recent(this).remember(uri,name);});
         }else if(id==OPEN&&uri!=null){
             Recent recent=new Recent(this);
             work("Opening…",()->new AbstractMap.SimpleEntry<>(read(uri),recent.name(uri)),pair->{
@@ -186,6 +193,7 @@ public final class Main extends Activity {
     void open(byte[] bytes,boolean changed)throws Exception{
         int n=pageCount(bytes);if(n==0)throw new IOException("No pages.");
         reset();count=n;data=bytes;dirty=changed;page=0;tool="View";
+        past.clear();future.clear();revision=nextRevision=0;savedRevision=changed?-1:0;
         LinearLayout top=row();top.setBackgroundColor(WHITE);
         top.addView(button("Close",false,this::leave));
         fill(top,button("Undo",false,()->travel(past,future)));fill(top,button("Redo",false,()->travel(future,past)));
@@ -247,14 +255,20 @@ public final class Main extends Activity {
     void apply(byte[] b,int index)throws Exception{apply(b,index,null);}
     void apply(byte[] b,int index,Runnable after)throws Exception{
         int n=pageCount(b);
-        past.push(data);long total=0;for(byte[] x:past)total+=x.length;
-        while(past.size()>1&&(past.size()>20||total>50000000))total-=past.removeLast().length;
-        future.clear();dirty=true;data=b;page=index;count=n;render(after);
+        past.push(new Snapshot(this));long total=0;for(Snapshot x:past)total+=x.bytes.length;
+        while(past.size()>1&&(past.size()>20||total>50000000))total-=past.removeLast().bytes.length;
+        future.clear();revision=++nextRevision;dirty=true;data=b;page=index;count=n;render(after);
     }
-    void travel(ArrayDeque<byte[]> from,ArrayDeque<byte[]> to){
+    void travel(ArrayDeque<Snapshot> from,ArrayDeque<Snapshot> to){
         if(entry!=null){discard();return;}
         if(from.isEmpty())return;
-        try{int n=pageCount(from.peek());to.push(data);data=from.pop();count=n;page=Math.min(page,count-1);dirty=true;render();}
+        try{
+            Snapshot target=from.peek();
+            int n=pageCount(target.bytes);
+            to.push(new Snapshot(this));from.pop();
+            data=target.bytes;count=n;page=Math.min(target.page,count-1);
+            revision=target.revision;dirty=revision!=savedRevision;render();
+        }
         catch(Exception e){failed(e);}
     }
     void leave(){
