@@ -295,6 +295,10 @@ public final class Checks extends Instrumentation {
             converters(m,sample);
             if(virtualCamera)virtualScan(m);
             runOnMainSync(()->m.launch(2));idle(m);
+            for(int slot:new int[]{3,1,2}){
+                runOnMainSync(()->find(m.studio.box,Studio.MODES[slot]).performClick());idle(m);
+                require(m.studio.mode==slot,"Switch A4 template without closing");
+            }
             if(virtualCamera)captureUI(m,"android-id");
             require(find(m.studio.box,"Start scan")!=null,"ID layout preview");
             for(int side=0;side<2;side++){

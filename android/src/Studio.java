@@ -30,17 +30,43 @@ final class Studio {
         dialog.setOnDismissListener(d->{stop();for(Sheet s:pages)s.dispose();m.studio=null;});
     }
     static void shortcuts(Main m){
-        new AlertDialog.Builder(m).setTitle("Scan & process").setItems(new String[]{
-            "Scan documents","Single side · A4","ID card · front and back","Passport · A4","Collage images",
-            "Import photos","Open PDF","Merge PDFs","PDF compression","Book · split a spread","PDF watermark"},(d,i)->{
-                if(i==5)m.pick(Main.PHOTO);
-                else if(i==6)m.pick(Main.OPEN);
-                else if(i==7)m.pick(Main.MERGE);
-                else if(i==8)m.converters.pick(Converters.PDF,false);
-                else if(i==9){m.info("Capture both pages, then tap Split book in review.");m.launch(0);}
-                else if(i==10)m.pick(Main.MARK);
-                else m.launch(i);
-            }).show();
+        LinearLayout content=m.col();ScrollView scroll=new ScrollView(m);scroll.addView(content);
+        content.setPadding(m.dp(14),0,m.dp(14),m.dp(12));
+        AlertDialog menu=new AlertDialog.Builder(m).setTitle("Scan & process").setView(scroll)
+            .setNegativeButton("Close",null).create();
+        String[] names={"Scan documents","Single side","ID card","Passport","Collage","Import photos",
+            "Open PDF","Merge PDFs","PDF compression","Book","PDF watermark"};
+        int[] icons={R.drawable.mh_scanline,R.drawable.mh_fileimage,R.drawable.mh_files,R.drawable.mh_files,
+            R.drawable.mh_images,R.drawable.mh_images,R.drawable.mh_folderopen,R.drawable.mh_filestack,
+            R.drawable.mh_shrink,R.drawable.mh_files,R.drawable.mh_filedown};
+        for(int[] group:new int[][]{{0,9,1,2,3,5},{6,4,10,7,8}}){
+            m.design.title(content,group[0]==0?"Scan":"Process files");
+            LinearLayout row=null;
+            for(int k=0;k<group.length;k++){
+                if(k%2==0){row=m.row();content.addView(row);m.design.vertical(content,7);}
+                else m.design.space(row,7);
+                int i=group[k];
+                m.fill(row,m.design.card(names[i],icons[i],group[0]==0?Design.BLUE:Design.VIOLET,()->{
+                    menu.dismiss();
+                    if(i==5)m.pick(Main.PHOTO);
+                    else if(i==6)m.pick(Main.OPEN);
+                    else if(i==7)m.pick(Main.MERGE);
+                    else if(i==8)m.converters.pick(Converters.PDF,false);
+                    else if(i==9){m.info("Capture both pages, then tap Split book in review.");m.launch(0);}
+                    else if(i==10)m.pick(Main.MARK);
+                    else m.launch(i);
+                }));
+            }
+        }
+        menu.show();
+    }
+    void templates(){
+        LinearLayout tabs=m.row();
+        for(int i=1;i<=3;i++){
+            int type=i;
+            m.fill(tabs,button(MODES[i],mode==i,()->begin(type)));
+        }
+        box.addView(tabs);
     }
     void stop(){if(lens!=null)lens.stop();}
     void back(){
@@ -93,6 +119,7 @@ final class Studio {
             }
         });
         box.addView(label(mode==2?"Capture the front, then the back.":"Fit up to "+max()+" image"+(max()==1?"":"s")+" on one sheet."));
+        if(mode!=4)templates();
         LinearLayout row=m.row();action(row,"Back",this::back);m.fill(row,button("Start scan",true,()->capture(false)));box.addView(row);
     }
     void permission(){
@@ -120,6 +147,7 @@ final class Studio {
         });
         stage.addView(hint,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
         box.addView(label(replace>=0?"Retake page "+(replace+1):mode==2?(pages.isEmpty()?"ID card · Front":"ID card · Back"):MODES[mode]));
+        if(pages.isEmpty()&&mode==0&&m.getResources().getConfiguration().screenHeightDp>480)templates();
         LinearLayout controls=m.row();box.addView(controls);
         action(controls,pages.isEmpty()?"Close":"Back",this::back);
         Button shutter=button("●",true,()->lens.shoot());shutter.setTextSize(36);shutter.setContentDescription("Capture page");
