@@ -30,7 +30,7 @@ final class Design {
         b.setCompoundDrawablePadding(m.dp(6));b.setMaxLines(2);
     }
     Button icon(int id,String name,Runnable action){
-        Button b=m.button("",false,action);compact(b,12);b.setMinWidth(m.dp(44));
+        Button b=m.button("",false,action);compact(b,12);b.setTextSize(0);b.setMinWidth(m.dp(46));
         b.setContentDescription(name);b.setTooltipText(name);b.setPadding(0,0,0,0);
         b.setCompoundDrawables(null,glyph(id,INK,21),null,null);
         b.setPadding(0,m.dp(13),0,m.dp(12));b.setCompoundDrawablePadding(0);
@@ -55,7 +55,7 @@ final class Design {
     }
     void header(LinearLayout box,ScrollView scroll,boolean intro){
         LinearLayout row=m.row();
-        row.addView(new Brand(m,intro),m.dp(162),m.dp(54));m.fill(row,new View(m));
+        row.addView(new Brand(m,intro),m.dp(162),m.dp(54));row.addView(new View(m),new LinearLayout.LayoutParams(0,1,1));
         Button setup=icon(R.drawable.mh_settings2,"Update settings",()->scroll.fullScroll(View.FOCUS_DOWN));
         background(setup,WHITE,16,true);row.addView(setup,m.dp(48),m.dp(48));
         box.addView(row);vertical(box,14);
@@ -87,7 +87,7 @@ final class Design {
         bar.addView(icon(R.drawable.mh_arrowleft,"Close PDF",m::leave));
         undo=icon(R.drawable.mh_undo2,"Undo",()->m.travel(m.past,m.future));
         redo=icon(R.drawable.mh_redo2,"Redo",()->m.travel(m.future,m.past));
-        bar.addView(undo);bar.addView(redo);m.fill(bar,new View(m));
+        bar.addView(undo);bar.addView(redo);bar.addView(new View(m),new LinearLayout.LayoutParams(0,1,1));
         bar.addView(icon(R.drawable.mh_search,"Find text",()->m.finishTyping(()->new Workspace(m).find())));
         space(bar,4);Button save=m.button("Save copy",true,()->m.finishTyping(m::save));
         compact(save,14);save.setPadding(m.dp(14),m.dp(7),m.dp(14),m.dp(7));bar.addView(save);

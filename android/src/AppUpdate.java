@@ -117,7 +117,10 @@ final class AppUpdate {
             prefs.edit().putBoolean("auto",on).apply();
             if(on)check(true);else hint.setText("Automatic checks off");
         });
-        box.addView(m.button("Check for updates",false,()->check(true)));
+        Button check=m.button("Check for updates",false,()->check(true));
+        m.design.compact(check,14);check.setTextColor(Main.RED);
+        m.design.background(check,0xffffedf0,12,false);
+        box.addView(check,m.match,m.wrap);m.design.vertical(box,8);
         hint=m.label(ready==null?"Checks GitHub for app updates only":"Update ready · Tap Check for updates",12,false);
         box.addView(hint);schedule();
     }

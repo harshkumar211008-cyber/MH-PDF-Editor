@@ -235,6 +235,7 @@ public final class Checks extends Instrumentation {
                 require(find(m.root,"Open PDF")!=null&&find(m.root,"New PDF")!=null,"Home actions");
                 runOnMainSync(()->find(m.root,"Fixture.pdf").performClick());idle(m);
                 require(Arrays.equals(m.data,sample)&&m.paper.bitmap!=null,"Reopen from Recent");
+                require(m.stage.getHeight()>m.root.getHeight()/3,"Toolbar covered the page");
                 require(find(m.root,"All tools")!=null,"All tools unavailable");
                 require(find(m.root,"Edit text")!=null&&find(m.root,"Save copy")!=null,"Editor shortcuts");
                 runOnMainSync(()->find(m.root,"Add text").performClick());idle(m);
