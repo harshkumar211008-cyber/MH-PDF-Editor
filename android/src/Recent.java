@@ -13,7 +13,8 @@ final class Recent {
     static final class Item {
         final Uri uri;
         final String name;
-        Item(Uri uri,String name){this.uri=uri;this.name=name;}
+        int page;
+        Item(Uri uri,String name,int page){this.uri=uri;this.name=name;this.page=page;}
     }
     final List<Item> items=new ArrayList<>();
     final SharedPreferences prefs;
@@ -23,14 +24,14 @@ final class Recent {
         prefs=m.getSharedPreferences("recent",Context.MODE_PRIVATE);
         for(int i=0;i<LIMIT;i++){
             String uri=prefs.getString("uri"+i,null);
-            if(uri!=null)items.add(new Item(Uri.parse(uri),prefs.getString("name"+i,"PDF")));
+            if(uri!=null)items.add(new Item(Uri.parse(uri),prefs.getString("name"+i,"PDF"),prefs.getInt("page"+i,0)));
         }
     }
     void store(){
         SharedPreferences.Editor edit=prefs.edit().clear();
         for(int i=0;i<items.size();i++){
             Item item=items.get(i);
-            edit.putString("uri"+i,item.uri.toString()).putString("name"+i,item.name);
+            edit.putString("uri"+i,item.uri.toString()).putString("name"+i,item.name).putInt("page"+i,item.page);
         }
         edit.apply();
     }
@@ -42,9 +43,19 @@ final class Recent {
         }catch(SecurityException e){m.info("Android could not release the file permission.");}
     }
     void clear(){for(Item item:items)release(item);items.clear();store();}
+    int pageOf(Uri uri){
+        for(Item item:items)if(item.uri.equals(uri))return item.page;
+        return 0;
+    }
+    void position(Uri uri,int page){
+        for(int i=0;i<items.size();i++)if(items.get(i).uri.equals(uri)){
+            if(items.get(i).page!=page)prefs.edit().putInt("page"+i,page).apply();
+            return;
+        }
+    }
     void record(Uri uri,String name){
         items.removeIf(item->item.uri.equals(uri));
-        items.add(0,new Item(uri,name));
+        items.add(0,new Item(uri,name,m.page));
         if(items.size()>LIMIT)release(items.remove(LIMIT));
         store();
     }
@@ -57,7 +68,7 @@ final class Recent {
     void remember(Uri uri,String title){
         try{
             m.getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            record(uri,title);
+            m.currentFile=uri;record(uri,title);
         }catch(SecurityException e){m.info("This provider does not allow reopening from Recent.");}
     }
     void show(LinearLayout box){
@@ -72,7 +83,7 @@ final class Recent {
         for(Item item:items){
             LinearLayout row=m.row();
             Button file=m.button(item.name,false,()->m.work("Opening…",()->m.read(item.uri),b->{
-                m.open(b,false);record(item.uri,item.name);
+                m.open(b,false,item.page);m.currentFile=item.uri;record(item.uri,item.name);
             }));
             file.setSingleLine();file.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
             file.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);m.fill(row,file);

@@ -2,7 +2,7 @@
 
 A native Java app for Android 8.0 and newer. There is no WebView or Internet permission. Use Open PDF or Try a sample to start. Use Save copy before closing the app. The operating system may reclaim unsaved work.
 
-* Recent lists up to 12 opened PDFs and saved copies. Android must allow persistent read access. Tap × to forget a single file or Clear list to remove all links. Files remain at their original locations. Reopen older files once to list them. Recent does not recover unsaved changes.
+* Recent lists up to 12 opened PDFs and saved copies. Android must allow persistent read access. Tap × to forget a single file or Clear list to remove all links. Files remain at their original locations. Reopen older files once to list them. Reopening resumes at the last viewed page of the saved document, or the last available page if the file has become shorter. Recent does not recover unsaved changes.
 * New PDF offers A4, Letter, Legal, A3 and custom sizes in inches or millimetres, portrait or landscape, 1–200 pages, three paper colours and plain, grid or ruled backgrounds.
 * Tap the page counter to jump. All tools → Find text lists matching pages with optional case sensitivity. It requires a text layer.
 * All tools → Pages has Move, Duplicate, Rotate and Delete. Keep at least one page. Duplication is unavailable for pages with annotations. Use Undo or Redo before saving a copy.

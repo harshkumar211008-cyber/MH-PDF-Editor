@@ -32,6 +32,7 @@ public final class Main extends Activity {
     }
     ArrayDeque<Snapshot> past=new ArrayDeque<>(),future=new ArrayDeque<>();
     long revision,savedRevision,nextRevision;
+    Uri currentFile;
     EditText entry;float[] origin;int face,flags;int size=16;
     int dp(float d){return Math.round(d*getResources().getDisplayMetrics().density);}
     int match=-1,wrap=-2;
@@ -95,7 +96,7 @@ public final class Main extends Activity {
         status.setText("");entry=null;
     }
     void home(boolean intro){
-        reset();data=null;dirty=false;page=count=0;past.clear();future.clear();paper=null;stage=null;
+        reset();currentFile=null;data=null;dirty=false;page=count=0;past.clear();future.clear();paper=null;stage=null;
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
         LinearLayout box=col();box.setGravity(Gravity.CENTER_HORIZONTAL);box.setPadding(dp(22),dp(18),dp(22),dp(18));
         box.addView(new Brand(this,intro),dp(238),dp(84));
@@ -108,7 +109,7 @@ public final class Main extends Activity {
         fill(imports,button("Merge PDFs",false,()->pick(MERGE)));box.addView(imports);
         new Recent(this).show(box);
         tile(box,"Try a sample",false,()->create(true));
-        box.addView(label("MH PDF Editor 1.1.0 · On-device editing",12,false));
+        box.addView(label("MH PDF Editor 1.1.1 · On-device editing",12,false));
         box.addView(button("Check for updates",false,()->{
             try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/harshkumar211008-cyber/MH-PDF-Editor/releases/latest")));}
             catch(ActivityNotFoundException e){info("Open GitHub releases in a browser.");}
@@ -150,11 +151,11 @@ public final class Main extends Activity {
         Uri uri=result==null?null:result.getData();
         if(id==SAVE&&uri!=null){
             work("Saving copy…",()->{try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException("Choose a different save location.");out.write(data);}return new Recent(this).name(uri);},
-                name->{savedRevision=revision;dirty=false;info("Copy saved");new Recent(this).remember(uri,name);});
+                name->{currentFile=null;savedRevision=revision;dirty=false;info("Copy saved");new Recent(this).remember(uri,name);});
         }else if(id==OPEN&&uri!=null){
             Recent recent=new Recent(this);
             work("Opening…",()->new AbstractMap.SimpleEntry<>(read(uri),recent.name(uri)),pair->{
-                open(pair.getKey(),false);recent.remember(uri,pair.getValue());
+                open(pair.getKey(),false,recent.pageOf(uri));recent.remember(uri,pair.getValue());
             });
         }
         else if(id==CAMERA||id==PHOTO){
@@ -190,9 +191,10 @@ public final class Main extends Activity {
         work("Preparing scan…",()->Pdf.photo(data,img,letter),b->{img.recycle();if(data==null)open(b,true);else apply(b,pageCount(b)-1);});
     }
     int pageCount(byte[] bytes)throws IOException{try(PDDocument d=PDDocument.load(bytes)){return d.getNumberOfPages();}}
-    void open(byte[] bytes,boolean changed)throws Exception{
+    void open(byte[] bytes,boolean changed)throws Exception{open(bytes,changed,0);}
+    void open(byte[] bytes,boolean changed,int start)throws Exception{
         int n=pageCount(bytes);if(n==0)throw new IOException("No pages.");
-        reset();count=n;data=bytes;dirty=changed;page=0;tool="View";
+        reset();currentFile=null;count=n;data=bytes;dirty=changed;page=Math.max(0,Math.min(start,n-1));tool="View";
         past.clear();future.clear();revision=nextRevision=0;savedRevision=changed?-1:0;
         LinearLayout top=row();top.setBackgroundColor(WHITE);
         top.addView(button("Close",false,this::leave));
@@ -243,7 +245,9 @@ public final class Main extends Activity {
     void render(Runnable after){
         counter.setText((page+1)+" / "+count);
         work("Loading…",()->renderPage(this,data,page,2100),image->{
-            paper.bitmap=image;paper.fit();if(after!=null)after.run();
+            paper.bitmap=image;paper.fit();
+            if(currentFile!=null&&!dirty)new Recent(this).position(currentFile,page);
+            if(after!=null)after.run();
         });
     }
     void go(int delta){finishTyping(()->{if(page+delta>=0&&page+delta<count){page+=delta;render();}});}
