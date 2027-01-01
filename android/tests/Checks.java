@@ -141,8 +141,11 @@ public final class Checks extends Instrumentation {
         byte[] noisy=Pdf.photo(pdf,image,false);
         image.recycle();
         byte[] compact=Conversion.shrink(noisy,120000);
-        require(compact.length<=120000,"PDF size");
+        require(compact.length<=120000,"PDF size "+noisy.length+" to "+compact.length);
         try(PDDocument d=PDDocument.load(compact)){
+            PDResources resources=d.getPage(1).getResources();
+            com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject picture=(com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject)resources.getXObject(resources.getXObjectNames().iterator().next());
+            require(picture.getSoftMask()!=null,"Soft mask lost");
             require(d.getNumberOfPages()==2&&Pages.find(compact,"Revised",false).size()==1,"PDF compression preserved text and pages");
         }
         for(String ext:new String[]{"docx","xlsx","txt","html","md","csv"}){
