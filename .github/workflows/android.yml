@@ -44,6 +44,7 @@ jobs:
           for variant in release checks; do
             if [ "$variant" = checks ]; then
               cp android/tests/Checks.java android/src/
+              sed -i 's|<application |<application android:debuggable="true" |' android/AndroidManifest.xml
               sed -i 's|</manifest>|<instrumentation android:name=".Checks" android:targetPackage="com.mh.pdfeditor"/></manifest>|' android/AndroidManifest.xml
             fi
             pwsh -File android/build.ps1 -Tools "$tools" -Platform "$ANDROID_HOME/platforms/android-35/android.jar" -Box /tmp/box -Dest /tmp/$variant
@@ -106,7 +107,8 @@ jobs:
           timeout 180 adb shell am instrument -w -e emulatorScan yes com.mh.pdfeditor/.Checks | tee /tmp/results
           grep -q MH_NATIVE_PASS /tmp/results || { adb logcat -d -s AndroidRuntime:E MH_TEST:E MHPDF:W; exit 1; }
           for screen in android-camera android-id android-review; do
-            adb pull "/sdcard/Android/data/com.mh.pdfeditor/files/$screen.png" "/tmp/$screen.png"
+            adb exec-out run-as com.mh.pdfeditor cat "files/$screen.png" > "/tmp/$screen.png"
+            file "/tmp/$screen.png" | grep -q "PNG image"
           done
       - uses: actions/upload-artifact@v4
         if: always()

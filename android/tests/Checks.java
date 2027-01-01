@@ -17,7 +17,7 @@ public final class Checks extends Instrumentation {
     void captureUI(Main m,String name)throws Exception{
         waitForIdleSync();Thread.sleep(600);
         Bitmap b=getUiAutomation().takeScreenshot();
-        try(java.io.FileOutputStream out=new java.io.FileOutputStream(new java.io.File(m.getExternalFilesDir(null),name+".png"))){
+        try(java.io.FileOutputStream out=new java.io.FileOutputStream(new java.io.File(m.getFilesDir(),name+".png"))){
             require(b.compress(Bitmap.CompressFormat.PNG,100,out),"Preview capture");b.recycle();
         }
     }
