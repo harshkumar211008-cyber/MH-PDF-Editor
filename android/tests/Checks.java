@@ -10,6 +10,17 @@ import com.tom_roush.pdfbox.pdmodel.*;
 public final class Checks extends Instrumentation {
     public void onCreate(Bundle bundle){super.onCreate(bundle);start();}
     static void require(boolean ok,String msg){if(!ok)throw new AssertionError(msg);}
+    android.view.View find(android.view.View root,String name){
+        if(root instanceof android.widget.Button&&name.contentEquals(((android.widget.Button)root).getText()))return root;
+        if(root instanceof android.view.ViewGroup){
+            android.view.ViewGroup views=(android.view.ViewGroup)root;
+            for(int i=0;i<views.getChildCount();i++){
+                android.view.View result=find(views.getChildAt(i),name);
+                if(result!=null)return result;
+            }
+        }
+        return null;
+    }
     void idle(Main activity)throws Exception{
         for(int i=0;i<200;i++){
             waitForIdleSync();
@@ -65,6 +76,23 @@ public final class Checks extends Instrumentation {
             try(PDDocument doc=PDDocument.load(signed)){
                 require(doc.getPage(0).getResources().getXObjectNames().iterator().hasNext(),"Drawn signature");
             }
+            java.io.File temp=java.io.File.createTempFile("fixture",".pdf",m.getCacheDir());
+            try{
+                try(java.io.FileOutputStream out=new java.io.FileOutputStream(temp)){out.write(sample);}
+                restored.record(android.net.Uri.fromFile(temp),"Fixture.pdf");
+                runOnMainSync(()->m.home(false));idle(m);
+                require(find(m.root,"Open PDF")!=null&&find(m.root,"New PDF")!=null,"Home actions");
+                runOnMainSync(()->find(m.root,"Fixture.pdf").performClick());idle(m);
+                require(Arrays.equals(m.data,sample)&&m.paper.bitmap!=null,"Reopen from Recent");
+                require(find(m.root,"All tools")!=null,"All tools unavailable");
+                runOnMainSync(()->new Workspace(m).run("Duplicate"));idle(m);
+                require(m.count==2&&m.page==1,"Duplicate via tools");
+                runOnMainSync(()->m.travel(m.past,m.future));idle(m);
+                require(m.count==1&&Arrays.equals(m.data,sample),"Page undo");
+                runOnMainSync(()->m.home(false));idle(m);
+                runOnMainSync(()->find(m.root,"Clear list").performClick());idle(m);
+                require(temp.isFile()&&new Recent(m).items.isEmpty(),"Clear list keeps files");
+            }finally{if(!temp.delete())throw new java.io.IOException("Temporary fixture cleanup");}
             byte[] first=sample;
             runOnMainSync(()->{try{m.open(first,false);}catch(Exception e){throw new RuntimeException(e);}});idle(m);
             require(m.paper.bitmap!=null,"page render");
