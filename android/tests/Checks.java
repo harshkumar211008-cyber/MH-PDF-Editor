@@ -89,6 +89,32 @@ public final class Checks extends Instrumentation {
         });
         idle(m);
     }
+    void directEdit(Main m)throws Exception{
+        runOnMainSync(()->find(m.root,"Edit text").performClick());idle(m);
+        require(m.tool.equals("Edit text")&&m.entry==null,"Edit mode must wait for page tap");
+        for(int pass=0;pass<2;pass++){
+            Thread.sleep(350);
+            runOnMainSync(()->{
+                RectF r=m.paper.rect;
+                float x=r.left+r.width()*60/595,y=r.top+r.height()*151/842;
+                touch(m,0,x,y);touch(m,1,x,y);
+            });idle(m);
+            require(m.entry!=null&&m.entry.getText().toString().equals(pass==0?"Revised heading":"Inline heading"),"Hit correct text run");
+            if(pass==0){
+                runOnMainSync(()->m.entry.setText("Inline heading"));
+                if(virtualCamera)captureUI(m,"android-edit");
+                runOnMainSync(()->find(m.root,"Done").performClick());idle(m);
+            }else{
+                runOnMainSync(()->{m.entry.setText("Discard this");find(m.root,"Cancel").performClick();});idle(m);
+            }
+            require(m.tool.equals("Edit text")&&m.entry==null,"Keep Edit text active");
+        }
+        try(PDDocument d=PDDocument.load(m.data)){
+            List<String> labels=Pdf.strings(d.getPage(0),-1,null,d);
+            require(labels.get(1).equals("Inline heading")&&labels.get(0).equals("MH PDF Editor"),"Edit only the tapped run");
+        }
+        runOnMainSync(()->m.travel(m.past,m.future));idle(m);
+    }
     void inlineTyping(Main m)throws Exception{
         runOnMainSync(()->{
             m.select("Add text");
@@ -411,6 +437,8 @@ public final class Checks extends Instrumentation {
             runOnMainSync(()->{try{m.open(first,false);}catch(Exception e){throw new RuntimeException(e);}});idle(m);
             require(m.paper.bitmap!=null,"page render");
             require(!m.updates.canStart(),"Update interrupted document");
+            directEdit(m);
+            require(Arrays.equals(first,m.data),"Direct edit undo");
             panChecks(m);
             inlineTyping(m);
             require(Arrays.equals(first,m.data),"Inline undo changed document");
