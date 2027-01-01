@@ -1,0 +1,232 @@
+package com.mh.pdfeditor;
+
+import android.app.*;
+import android.content.*;
+import android.graphics.*;
+import android.view.*;
+import android.widget.*;
+import java.util.*;
+import java.io.*;
+
+final class Studio {
+    static final String[] MODES={"Documents","Single side","ID card","Passport","Collage"};
+    static final String[] FILTERS={"B&W","Magic color","Original","Lighten","Grayscale","No shadow"};
+    final Main m;
+    final Dialog dialog;
+    final ArrayList<Sheet> pages=new ArrayList<>();
+    LinearLayout box;
+    Lens lens;
+    int mode,index,replace=-1;
+    boolean all,layout,auto=true,grid;
+    String name=new java.text.SimpleDateFormat("'Scan' yyyy-MM-dd HH.mm",Locale.ROOT).format(new Date());
+    Studio(Main main){
+        m=main;dialog=new Dialog(m,android.R.style.Theme_Material_NoActionBar);
+        dialog.setCanceledOnTouchOutside(false);dialog.setCancelable(false);
+        dialog.setOnKeyListener((d,key,e)->{
+            if(key!=KeyEvent.KEYCODE_BACK)return false;
+            if(e.getAction()==KeyEvent.ACTION_UP&&!m.busy)back();return true;
+        });
+        dialog.setOnDismissListener(d->{stop();for(Sheet s:pages)s.dispose();m.studio=null;});
+    }
+    static void shortcuts(Main m){
+        new AlertDialog.Builder(m).setTitle("Scan & process").setItems(new String[]{
+            "Scan documents","Single side · A4","ID card · front and back","Passport · A4","Collage images",
+            "Import photos","Open PDF","Merge PDFs","PDF compression"},(d,i)->{
+                if(i==5)m.pick(Main.PHOTO);
+                else if(i==6)m.pick(Main.OPEN);
+                else if(i==7)m.pick(Main.MERGE);
+                else if(i==8)m.converters.pick(Converters.PDF,false);
+                else m.launch(i);
+            }).show();
+    }
+    void stop(){if(lens!=null)lens.stop();}
+    void back(){
+        if(pages.isEmpty()){dialog.dismiss();return;}
+        if(lens!=null){replace=-1;review();return;}
+        new AlertDialog.Builder(m).setTitle("Discard this scan?").setMessage("Your PDF will stay unchanged.")
+            .setNegativeButton("Keep editing",null).setPositiveButton("Discard",(d,i)->dialog.dismiss()).show();
+    }
+    void reset(){
+        stop();lens=null;
+        box=m.col();box.setBackgroundColor(0xff16171b);
+        box.setPadding(m.dp(8),m.dp(4),m.dp(8),m.dp(8));
+        box.setOnApplyWindowInsetsListener((v,in)->{
+            if(android.os.Build.VERSION.SDK_INT>=30){
+                Insets a=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
+                v.setPadding(a.left+m.dp(8),a.top,a.right+m.dp(8),a.bottom+m.dp(6));
+            }return in;
+        });
+        dialog.setContentView(box);dialog.show();
+        dialog.getWindow().setLayout(-1,-1);
+    }
+    TextView label(String title){
+        TextView t=m.label(title,14,true);t.setTextColor(Color.WHITE);t.setPadding(6,8,6,8);return t;
+    }
+    Button button(String title,boolean selected,Runnable job){
+        Button b=m.button(title,selected,job);b.setTextSize(13);b.setTextColor(Color.WHITE);
+        b.setMinHeight(m.dp(48));b.setPadding(m.dp(5),0,m.dp(5),0);
+        if(!selected)b.setBackground(m.bg(0xff27292f,14));return b;
+    }
+    void action(LinearLayout row,String title,Runnable job){m.fill(row,button(title,false,job));}
+    void center(View v){box.addView(v,new LinearLayout.LayoutParams(-1,0,1));}
+    int max(){return new int[]{30,1,2,1,4}[mode];}
+    void begin(int type){
+        mode=type;
+        if(mode==0){capture(false);return;}
+        reset();box.addView(label(MODES[mode]+"   /   A4"));
+        center(new View(m){
+            protected void onDraw(Canvas c){
+                float w=Math.min(getWidth()*.86f,getHeight()*.64f),h=w*297/210;
+                c.translate((getWidth()-w)/2,(getHeight()-h)/2);
+                Paint p=new Paint(3);p.setColor(Color.WHITE);c.drawRect(0,0,w,h,p);
+                for(int i=0;i<max();i++){
+                    float x=mode==4?w*(i%2==0?.26f:.74f):w*.5f;
+                    float y=mode==4?h*(i<2?.26f:.74f):mode==2?h*(i==0?.34f:.66f):h*.5f;
+                    float dx=w*(mode==3?.298f:mode==4?.22f:.204f),dy=h*(mode==3?.296f:mode==4?.22f:.091f);
+                    p.setColor(0xffffeaed);c.drawRoundRect(x-dx,y-dy,x+dx,y+dy,12,12,p);
+                    p.setColor(Main.RED);p.setTextSize(w*.052f);p.setTextAlign(Paint.Align.CENTER);
+                    c.drawText(mode==2?(i==0?"Front":"Back"):mode==4?""+(i+1):MODES[mode],x,y,p);
+                }
+            }
+        });
+        box.addView(label(mode==2?"Capture the front, then the back.":"Fit up to "+max()+" image"+(max()==1?"":"s")+" on one sheet."));
+        LinearLayout row=m.row();action(row,"Back",this::back);m.fill(row,button("Start scan",true,()->capture(false)));box.addView(row);
+    }
+    void permission(){
+        if(m.checkSelfPermission(android.Manifest.permission.CAMERA)!=0)
+            m.requestPermissions(new String[]{android.Manifest.permission.CAMERA},77);
+        else if(lens!=null)lens.start();
+    }
+    void capture(boolean locked){
+        reset();
+        LinearLayout bar=m.row();box.addView(bar);
+        action(bar,"Flash",()->lens.flash());
+        action(bar,grid?"Grid on":"Grid",()->{grid=!grid;lens.grid=grid;lens.guide.invalidate();((Button)bar.getChildAt(1)).setText(grid?"Grid on":"Grid");});
+        action(bar,auto?"Auto":"Manual",()->{auto=!auto;lens.automatic=auto;((Button)bar.getChildAt(2)).setText(auto?"Auto":"Manual");});
+        action(bar,"Import",()->m.pick(Main.PHOTO));
+        TextView hint=label("Allow camera access or import a photo");hint.setBackground(m.bg(0xb0000000,20));
+        lens=new Lens(this,hint);lens.grid=grid;lens.automatic=auto;lens.gate.locked=locked;
+        FrameLayout stage=new FrameLayout(m);center(stage);
+        stage.addView(lens);stage.addView(lens.guide);
+        stage.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            if(lens==null||lens.getParent()!=stage)return;
+            float ratio=r-l>b-t?4f/3:3f/4;
+            int w=Math.min(r-l,Math.round((b-t)*ratio)),h=Math.round(w/ratio);
+            for(int i=0;i<2;i++)stage.getChildAt(i).setLayoutParams(new FrameLayout.LayoutParams(w,h,Gravity.CENTER));
+        });
+        stage.addView(hint,new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
+        box.addView(label(replace>=0?"Retake page "+(replace+1):mode==2?(pages.isEmpty()?"ID card · Front":"ID card · Back"):MODES[mode]));
+        LinearLayout controls=m.row();box.addView(controls);
+        action(controls,pages.isEmpty()?"Close":"Back",this::back);
+        Button shutter=button("●",true,()->lens.shoot());shutter.setTextSize(36);shutter.setContentDescription("Capture page");
+        controls.addView(shutter,m.dp(74),m.dp(68));
+        if(pages.isEmpty())action(controls,"Photos",()->m.pick(Main.PHOTO));
+        else{
+            Button next=button("Review "+pages.size()+" ›",false,this::back);
+            BitmapFactory.Options opts=new BitmapFactory.Options();opts.inSampleSize=16;
+            Bitmap thumb=BitmapFactory.decodeFile(pages.get(index).file.getPath(),opts);
+            if(thumb!=null){
+                android.graphics.drawable.BitmapDrawable d=new android.graphics.drawable.BitmapDrawable(m.getResources(),thumb);
+                d.setBounds(0,0,m.dp(30),m.dp(40));next.setCompoundDrawables(d,null,null,null);
+            }
+            m.fill(controls,next);
+        }
+        permission();
+    }
+    void process(Main.Task<Bitmap> input,boolean camera){
+        stop();
+        m.work("Reading page…",()->{
+            Bitmap b=input.run();
+            try{return new Sheet(m,b,Scan.detect(b));}finally{b.recycle();}
+        },sheet->{
+            boolean retake=replace>=0;
+            if(retake){index=replace;sheet.filter=pages.get(index).filter;pages.set(index,sheet).dispose();replace=-1;}
+            else{index=pages.size();pages.add(sheet);}
+            layout=false;
+            if(camera&&!retake&&pages.size()<max())capture(true);else review();
+        });
+    }
+    void move(int by){
+        if(!m.busy&&index+by>=0&&index+by<pages.size()){index+=by;layout=false;review();}
+    }
+    void review(){
+        reset();Sheet s=pages.get(index);
+        LinearLayout bar=m.row();box.addView(bar);
+        bar.addView(button("×",false,this::back));
+        Button title=button(name,false,this::rename);title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        m.fill(bar,title);bar.addView(button("Done",true,this::finish));
+        ImageView preview=new ImageView(m);preview.setScaleType(ImageView.ScaleType.FIT_CENTER);center(preview);
+        preview.setContentDescription("Scan preview");
+        preview.setOnTouchListener(new View.OnTouchListener(){
+            float x;
+            public boolean onTouch(View v,MotionEvent e){
+                if(e.getAction()==0)x=e.getX();
+                if(e.getAction()==1&&Math.abs(x-e.getX())>m.dp(52))move(x>e.getX()?1:-1);
+                return true;
+            }
+        });
+        TextView progress=label("Preparing preview…");box.addView(progress);
+        LinearLayout nav=m.row();box.addView(nav);
+        Button prev=button("‹",false,()->move(-1)),next=button("›",false,()->move(1));
+        prev.setEnabled(index>0);prev.setAlpha(index>0?1:.35f);
+        next.setEnabled(index+1<pages.size());next.setAlpha(next.isEnabled()?1:.35f);
+        nav.addView(prev);m.fill(nav,label((index+1)+" / "+pages.size()));nav.addView(next);
+        action(nav,mode==0?(m.letter?"Letter":"A4"):(layout?"Page":"A4 preview"),()->{
+            if(mode==0)m.letter=!m.letter;else layout=!layout;review();
+        });
+        CheckBox check=new CheckBox(dialog.getContext());check.setText("Apply filter to all");check.setChecked(all);
+        check.setOnCheckedChangeListener((v,on)->{
+            if(m.busy){v.setChecked(all);return;}
+            all=on;if(on){for(Sheet q:pages)q.filter=s.filter;review();}
+        });
+        if(pages.size()>1)box.addView(check);
+        HorizontalScrollView scroller=new HorizontalScrollView(m);LinearLayout filters=m.row();
+        scroller.addView(filters);box.addView(scroller);
+        for(int k:new int[]{5,2,3,1,4,0}){
+            Button f=button(FILTERS[k],s.filter==k,()->{
+                for(Sheet q:pages)if(all||q==s)q.filter=k;
+                review();
+            });
+            filters.addView(f,m.dp(86),m.dp(50));
+            if(s.filter==k)f.post(()->scroller.scrollTo(f.getLeft()-m.dp(115),0));
+        }
+        LinearLayout tools=m.row();box.addView(tools);
+        action(tools,"Retake",()->{replace=index;capture(false);});
+        if(pages.size()<max())action(tools,"+ Add",()->capture(false));
+        action(tools,"↶ Left",()->{s.turns++;layout=false;review();});
+        action(tools,"Crop",()->crop(s));
+        action(tools,"Delete",()->new AlertDialog.Builder(m).setTitle("Delete this scan?")
+            .setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,i)->{
+                pages.remove(index).dispose();index=Math.max(0,index-1);layout=false;
+                if(pages.isEmpty())capture(false);else review();
+            }).show());
+        m.work("Preview…",()->layout?Sheet.layout(pages,mode,650):s.render(650,m.letter,mode!=0),b->{
+            preview.setImageBitmap(b);progress.setText(layout?"A4 · Print preview":FILTERS[s.filter]+"   ·   "+MODES[mode]);
+        });
+    }
+    void crop(Sheet s){
+        m.work("Loading photo…",s::load,b->{
+            Scan scan=new Scan(m,b);scan.corners=s.corners.clone();
+            AlertDialog d=new AlertDialog.Builder(m).setTitle("Drag the four corners").setView(scan)
+                .setNegativeButton("Cancel",null).setNeutralButton("Full photo",(a,i)->{
+                    float w=b.getWidth(),h=b.getHeight();s.corners=new float[]{0,0,w,0,w,h,0,h};review();
+                }).setPositiveButton("Apply",(a,i)->{s.corners=scan.corners;review();}).create();
+            d.show();d.getWindow().setLayout(-1,(int)(m.getResources().getDisplayMetrics().heightPixels*.85));
+        });
+    }
+    void rename(){
+        EditText field=new EditText(m);field.setSingleLine(true);field.setText(name);field.selectAll();
+        new AlertDialog.Builder(m).setTitle("PDF name").setView(field).setNegativeButton("Cancel",null)
+            .setPositiveButton("Rename",(d,i)->{String n=field.getText().toString().trim().replaceAll("[^\\p{L}\\p{N} ._-]","_");
+                if(!n.isEmpty())name=n;review();}).show();
+    }
+    void finish(){
+        if(mode==2&&pages.size()<2){m.info("Add the back of your ID first.");return;}
+        TextView note=label("Creating PDF…");box.addView(note,1);
+        m.work("Creating scan…",()->Sheet.export(m.data,pages,mode,m.letter),bytes->{
+            if(m.data==null){m.open(bytes,true);m.copyName=name.toLowerCase(Locale.ROOT).endsWith(".pdf")?name:name+".pdf";}
+            else m.apply(bytes,m.pageCount(bytes)-1);
+            dialog.dismiss();m.info("Scan ready · Save a copy to keep it");
+        });
+    }
+}

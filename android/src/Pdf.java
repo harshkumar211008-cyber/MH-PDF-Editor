@@ -109,14 +109,17 @@ final class Pdf {
     }
     static byte[] photo(byte[] data,Bitmap bmp,boolean letter)throws IOException{
         try(PDDocument doc=data==null?new PDDocument():PDDocument.load(data)){
+            appendPhoto(doc,bmp,letter);
+            return save(doc);
+        }
+    }
+    static void appendPhoto(PDDocument doc,Bitmap bmp,boolean letter)throws IOException{
             PDRectangle r=letter?PDRectangle.LETTER:PDRectangle.A4;
             if(bmp.getWidth()>bmp.getHeight())r=new PDRectangle(r.getHeight(),r.getWidth());
             PDPage page=new PDPage(r);doc.addPage(page);
             try(PDPageContentStream s=new PDPageContentStream(doc,page)){
                 s.drawImage(JPEGFactory.createFromImage(doc,bmp,.94f),0,0,r.getWidth(),r.getHeight());
             }
-            return save(doc);
-        }
     }
     static byte[] compress(byte[] data,long limit)throws IOException{
         byte[] best=data;

@@ -108,7 +108,7 @@ final class AppUpdate {
     AppUpdate(Main m){
         this.m=m;prefs=m.getSharedPreferences("updater",Context.MODE_PRIVATE);
     }
-    boolean canStart(){return active&&!m.isFinishing()&&!m.isDestroyed()&&m.data==null&&m.entry==null&&m.converters.pending==null&&!m.busy&&!installing;}
+    boolean canStart(){return active&&!m.isFinishing()&&!m.isDestroyed()&&m.data==null&&m.entry==null&&m.converters.pending==null&&m.studio==null&&!m.busy&&!installing;}
     void controls(LinearLayout box){
         Switch auto=new Switch(m);auto.setText("Automatic updates");auto.setTextSize(15);auto.setTextColor(Main.INK);
         auto.setThumbTintList(android.content.res.ColorStateList.valueOf(Main.RED));auto.setChecked(prefs.getBoolean("auto",true));

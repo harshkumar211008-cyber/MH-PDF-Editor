@@ -73,12 +73,14 @@ final class Design {
         m.fill(actions,tile("Photo to PDF",R.drawable.mh_images,GREEN,()->m.pick(PHOTO)));space(actions,7);
         m.fill(actions,tile("Merge PDFs",R.drawable.mh_filestack,VIOLET,()->m.pick(MERGE)));
         box.addView(actions);
+        vertical(box,8);
+        box.addView(card("Scan shortcuts  ·  ID, passport & collage",R.drawable.mh_scanline,BLUE,()->Studio.shortcuts(m)),m.match,m.wrap);
     }
     void updateArea(LinearLayout box){
         vertical(box,18);
         LinearLayout card=m.col();card.setPadding(m.dp(12),m.dp(4),m.dp(12),m.dp(12));
         card.setBackground(m.bg(WHITE,18));m.updates.controls(card);box.addView(card);
-        TextView version=m.label("MH PDF Editor 1.3.0  ·  On-device editing",12,false);
+        TextView version=m.label("MH PDF Editor 1.4.0  ·  On-device editing",12,false);
         version.setTextColor(GRAY);version.setPadding(0,m.dp(14),0,m.dp(8));box.addView(version);
     }
     Button undo,redo,previous,next;

@@ -82,8 +82,8 @@ public final class Main extends Activity {
     AppUpdate updates;
     Converters converters;
     final Design design=new Design(this);
-    protected void onResume(){super.onResume();updates.resume();}
-    protected void onPause(){updates.pause();super.onPause();}
+    protected void onResume(){super.onResume();updates.resume();if(studio!=null&&studio.lens!=null)studio.lens.start();}
+    protected void onPause(){if(studio!=null)studio.stop();updates.pause();super.onPause();}
     public void onCreate(Bundle b){
         super.onCreate(b);PDFBoxResourceLoader.init(getApplicationContext());
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
@@ -101,7 +101,7 @@ public final class Main extends Activity {
         status.setText("");entry=null;
     }
     void home(boolean intro){
-        reset();currentFile=null;data=null;dirty=false;page=count=0;past.clear();future.clear();paper=null;stage=null;
+        copyName="MH-copy.pdf";reset();currentFile=null;data=null;dirty=false;page=count=0;past.clear();future.clear();paper=null;stage=null;
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
         LinearLayout box=col();box.setGravity(Gravity.CENTER_HORIZONTAL);
         box.setPadding(dp(16),dp(10),dp(16),dp(18));
@@ -127,7 +127,18 @@ public final class Main extends Activity {
         i.setType(request==PHOTO?"image/*":"application/pdf");i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,request==MERGE);
         startActivityForResult(i,request);
     }
-    void camera(){
+    Studio studio;
+    String copyName="MH-copy.pdf";
+    void camera(){launch(0);}
+    void launch(int mode){studio=new Studio(this);studio.begin(mode);}
+    public void onRequestPermissionsResult(int id,String[] permissions,int[] results){
+        super.onRequestPermissionsResult(id,permissions,results);
+        if(id==77&&studio!=null&&studio.lens!=null){
+            if(results.length>0&&results[0]==0)studio.lens.start();
+            else info("Camera disabled. You can still import photos.");
+        }
+    }
+    void externalCamera(){
         try{
             File f=Capture.file(this);
             if(f.exists()&&!f.delete())throw new IOException("Camera storage is busy.");
@@ -159,7 +170,8 @@ public final class Main extends Activity {
             });
         }
         else if(id==CAMERA||id==PHOTO){
-            work("Detecting paper…",()->Scan.read(this,id==CAMERA?Capture.URI:uri),img->Scan.review(this,img));
+            if(studio==null)studio=new Studio(this);
+            studio.process(()->Scan.read(this,id==CAMERA?Capture.URI:uri),false);
         }else if(id==MERGE&&result!=null){
             ClipData chosen=result.getClipData();
             if(chosen==null||chosen.getItemCount()<2){info("Select at least two PDFs together.");return;}
@@ -250,7 +262,7 @@ public final class Main extends Activity {
     void go(int delta){finishTyping(()->{if(page+delta>=0&&page+delta<count){page+=delta;render();}});}
     void save(){
         startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/pdf")
-          .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"MH-copy.pdf"),SAVE);
+          .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,copyName),SAVE);
     }
     void modify(Task<byte[]> change){work("Applying…",change,b->apply(b,page));}
     void apply(byte[] b,int index)throws Exception{apply(b,index,null);}
@@ -277,7 +289,7 @@ public final class Main extends Activity {
           .setPositiveButton("Discard",(d,i)->home(false)).show();else home(false);
     }
     public void onBackPressed(){if(busy)return;if(entry!=null)discard();else if(data!=null)leave();else super.onBackPressed();}
-    protected void onDestroy(){updates.stop();executor.shutdownNow();super.onDestroy();}
+    protected void onDestroy(){if(studio!=null)studio.dialog.dismiss();updates.stop();executor.shutdownNow();super.onDestroy();}
     void discard(){
         if(entry!=null)stage.removeView(entry);entry=null;options.removeAllViews();design.state();
     }

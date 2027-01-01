@@ -1,0 +1,71 @@
+package com.mh.pdfeditor;
+
+import android.graphics.*;
+import java.io.*;
+import java.util.List;
+import com.tom_roush.pdfbox.pdmodel.PDDocument;
+
+final class Sheet {
+    final File file;
+    float[] corners;
+    int filter=1, turns;
+    Sheet(Main m,Bitmap image,float[] points)throws IOException{
+        corners=points.clone();
+        file=File.createTempFile("mh-scan-", ".jpg",m.getCacheDir());
+        try(FileOutputStream out=new FileOutputStream(file)){
+            if(!image.compress(Bitmap.CompressFormat.JPEG,97,out))throw new IOException("Cannot store photo");
+        }catch(IOException e){dispose();throw e;}
+    }
+    void dispose(){
+        if(file.exists()&&!file.delete())android.util.Log.w("MHPDF","Could not clear scan cache");
+    }
+    Bitmap load()throws IOException{
+        Bitmap b=BitmapFactory.decodeFile(file.getPath());
+        if(b==null)throw new IOException("Scan unavailable. Retake this page.");
+        return b;
+    }
+    Bitmap render(int width,boolean letter,boolean natural)throws IOException{
+        Bitmap b=load();
+        float[] p=corners;
+        double ratio=Math.hypot(p[2]-p[0],p[3]-p[1])/Math.max(1,Math.hypot(p[6]-p[0],p[7]-p[1]));
+        double paper=letter?2200./1700:2339./1654;
+        if(!natural)ratio=ratio>1?paper:1/paper;
+        int h=(int)Math.round(width/Math.max(.33,Math.min(3,ratio)));
+        if(h>width*paper){h=(int)Math.round(width*paper);width=(int)Math.round(h*ratio);}
+        Bitmap page;
+        try{page=Scan.correct(b,p,filter,letter,width,h);}finally{b.recycle();}
+        if(turns%4==0)return page;
+        Matrix t=new Matrix();t.postRotate(-90*turns);
+        Bitmap rotated=Bitmap.createBitmap(page,0,0,page.getWidth(),page.getHeight(),t,true);
+        page.recycle();return rotated;
+    }
+    // 1 single card, 2 ID front/back, 3 open passport, 4 collage.
+    static Bitmap layout(List<Sheet> pages,int mode,int w)throws IOException{
+        int h=Math.round(w*297f/210);
+        Bitmap out=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+        Canvas c=new Canvas(out);c.drawColor(Color.WHITE);
+        Paint paint=new Paint(3);
+        for(int i=0;i<pages.size();i++){
+            Bitmap b=pages.get(i).render(w,false,true);
+            float cx=w*.5f,cy=h*.5f,bw=w*85.6f/210,bh=w*54f/210;
+            if(mode==2)cy=h*(i==0?.34f:.66f);
+            if(mode==3){bw=w*125f/210;bh=w*176f/210;}
+            if(mode==4){cx=w*(i%2==0?.26f:.74f);cy=h*(i<2?.26f:.74f);bw=w*.45f;bh=h*.45f;}
+            float scale=Math.min(bw/b.getWidth(),bh/b.getHeight());
+            float x=b.getWidth()*scale/2,y=b.getHeight()*scale/2;
+            c.drawBitmap(b,null,new RectF(cx-x,cy-y,cx+x,cy+y),paint);b.recycle();
+        }
+        return out;
+    }
+    static byte[] export(byte[] base,List<Sheet> pages,int mode,boolean letter)throws IOException{
+        if(pages.isEmpty()||(mode==2&&pages.size()!=2))throw new IOException("Complete both sides of the ID.");
+        try(PDDocument doc=base==null?new PDDocument():PDDocument.load(base)){
+            for(int i=0;i<pages.size();i++){
+                Bitmap b=mode==0?pages.get(i).render(letter?1700:1654,letter,false):layout(pages,mode,1654);
+                try{Pdf.appendPhoto(doc,b,mode==0&&letter);}finally{b.recycle();}
+                if(mode!=0)break;
+            }
+            return Pdf.save(doc);
+        }
+    }
+}

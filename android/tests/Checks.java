@@ -265,6 +265,22 @@ public final class Checks extends Instrumentation {
                 require(temp.isFile()&&new Recent(m).items.isEmpty(),"Clear list keeps files");
             }finally{if(!temp.delete())throw new java.io.IOException("Temporary fixture cleanup");}
             converters(m,sample);
+            runOnMainSync(()->m.launch(2));idle(m);
+            require(find(m.studio.box,"Start scan")!=null,"ID layout preview");
+            for(int side=0;side<2;side++){
+                runOnMainSync(()->m.studio.process(()->{
+                    Bitmap b=Bitmap.createBitmap(450,320,Bitmap.Config.ARGB_8888);
+                    b.eraseColor(Color.DKGRAY);Paint pen=new Paint();pen.setColor(Color.WHITE);
+                    new Canvas(b).drawRect(40,40,410,280,pen);return b;
+                },false));idle(m);
+            }
+            runOnMainSync(()->find(m.studio.box,"Grayscale").performClick());idle(m);
+            require(m.studio.pages.get(1).filter==4&&m.studio.pages.get(0).filter==1,"Per-page filters");
+            runOnMainSync(()->find(m.studio.box,"A4 preview").performClick());idle(m);
+            require(m.studio.layout,"A4 preview");
+            runOnMainSync(()->find(m.studio.box,"Done").performClick());idle(m);
+            require(m.studio==null&&m.count==1&&m.dirty,"Scan to editable PDF");
+            runOnMainSync(()->m.home(false));idle(m);
             importChecks(m);
             byte[] first=sample;
             runOnMainSync(()->{try{m.open(first,false);}catch(Exception e){throw new RuntimeException(e);}});idle(m);
@@ -288,6 +304,33 @@ public final class Checks extends Instrumentation {
             p.setColor(Color.BLACK);p.setTextSize(46);c.drawText("Printed page",120,200,p);
             float[] corners=Scan.detect(photo);
             require(corners[0]>55&&corners[0]<75,"corner detection");
+            Steady gate=new Steady();
+            require(!gate.ready(null,0)&&!gate.ready(corners,10),"No immediate capture");
+            require(gate.ready(corners,1600)&&!gate.ready(corners,4000),"One capture per stable page");
+            gate.ready(null,4100);gate.ready(null,4900);
+            require(!gate.ready(corners,5100)&&gate.ready(corners,6700),"Rearm for next sheet");
+            require(Scan.live(photo)!=null,"Live paper outline");
+            Bitmap blank=Bitmap.createBitmap(100,120,Bitmap.Config.ARGB_8888);
+            blank.eraseColor(Color.WHITE);require(Scan.live(blank)==null,"Blank frame cannot trigger auto scan");
+            for(int filter=0;filter<6;filter++){
+                Bitmap preview=Scan.correct(photo,corners,filter,false,300,400);
+                require(preview.getWidth()==300&&preview.getHeight()==400,"Preview dimensions");
+                if(filter==4)require(Color.red(preview.getPixel(5,5))==Color.blue(preview.getPixel(5,5)),"Grayscale");
+                preview.recycle();
+            }
+            Sheet a=new Sheet(m,photo,corners);
+            android.graphics.Bitmap pair=Sheet.layout(java.util.Arrays.asList(a,a),2,600);
+            require(pair.getHeight()==849&&pair.getPixel(4,4)==Color.WHITE,"A4 card margins");
+            pair.recycle();
+            byte[] cards=Sheet.export(null,java.util.Arrays.asList(a,a),2,false);
+            try(PDDocument doc=PDDocument.load(cards)){
+                require(doc.getNumberOfPages()==1,"Two ID sides share one A4");
+            }
+            byte[] pages=Sheet.export(cards,java.util.Arrays.asList(a,a),0,false);
+            try(PDDocument doc=PDDocument.load(pages)){
+                require(doc.getNumberOfPages()==3,"Batch appended in one edit");
+            }
+            a.dispose();
             Bitmap clean=Scan.correct(photo,corners,0,false);
             require(clean.getPixel(10,10)==Color.WHITE,"paper background");
             byte[] scans=Pdf.photo(table,clean,false);
