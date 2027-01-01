@@ -1,6 +1,6 @@
 # MH PDF Editor for Android
 
-A native Java app for Android 8.0 and newer. There is no WebView or Internet permission. Use Open PDF or Try a sample to start. Use Save copy before closing the app. The operating system may reclaim unsaved work.
+A native Java app for Android 8.0 and newer. PDF editing works offline. The updater uses internet access to fetch release information and APKs from GitHub. It sends no PDFs or file names. Use Open PDF or Try a sample to start. Use Save copy before closing the app. The operating system may reclaim unsaved work.
 
 * Recent lists up to 12 opened PDFs and saved copies. Android must allow persistent read access. Tap × to forget a single file or Clear list to remove all links. Files remain at their original locations. Reopen older files once to list them. Reopening resumes at the last viewed page of the saved document, or the last available page if the file has become shorter. Recent does not recover unsaved changes.
 * New PDF offers A4, Letter, Legal, A3 and custom sizes in inches or millimetres, portrait or landscape, 1–200 pages, three paper colours and plain, grid or ruled backgrounds.
@@ -13,7 +13,7 @@ A native Java app for Android 8.0 and newer. There is no WebView or Internet per
 * Scan to PDF captures a page. Adjust the four corners and choose a filter. All tools → Scan appends a page. A4 is the default, with Letter available.
 * Print uses Android printing or sends monochrome PCL 5e or PostScript jobs to compatible USB host printers. Choose your printer language carefully. USB OTG and hardware support are required.
 * Compression targets a maximum size. Some files cannot reach the limit while preserving text and page geometry. Saving changes may invalidate signatures.
-* Check for updates opens the release page in the browser. Install the signed APK to upgrade.
+* Install 1.2.0 once over the old version. Automatic updates are on by default. The home screen checks at most once every six hours after a successful check. Check for updates checks immediately. Android may ask you to allow installs from this app or confirm the update. Turn Automatic updates off to stop scheduled checks.
 
 ## Build
 
@@ -24,3 +24,7 @@ pwsh -File android/build.ps1 -Tools /sdk/build-tools/35.0.0 -Platform /sdk/platf
 ```
 
 Use Android apksigner with your private key for distribution. The Android workflow uses an ephemeral test key and generated samples only. The checks variant is never distributed.
+
+## Publishing updates
+
+Include android-update.json on the latest GitHub release alongside MH-PDF-Editor-Android.apk. Provide integer versionCode and size in bytes, lowercase sha256, and tag such as v6.36.4. Increase the version code on each new Android build and keep the signing identity. The updater checks size, digest, package name, installed signer and a strictly newer version before sending the APK to Android. Retain the Windows installer and signed Windows update files on the latest release.
