@@ -16,6 +16,31 @@ final class Sheet {
             if(!image.compress(Bitmap.CompressFormat.JPEG,97,out))throw new IOException("Cannot store photo");
         }catch(IOException e){dispose();throw e;}
     }
+    Sheet[] split(Main m)throws IOException{
+        float[] q=corners;
+        float x=(q[0]+q[2])/2,y=(q[1]+q[3])/2,u=(q[4]+q[6])/2,v=(q[5]+q[7])/2;
+        Bitmap b=load();
+        try{
+            Sheet left=new Sheet(m,b,new float[]{q[0],q[1],x,y,u,v,q[6],q[7]});
+            try{
+                Sheet right=new Sheet(m,b,new float[]{x,y,q[2],q[3],q[4],q[5],u,v});
+                left.filter=right.filter=filter;
+                return new Sheet[]{left,right};
+            }catch(IOException e){left.dispose();throw e;}
+        }finally{b.recycle();}
+    }
+    Bitmap[] samples()throws IOException{
+        BitmapFactory.Options opts=new BitmapFactory.Options();opts.inSampleSize=4;
+        Bitmap b=BitmapFactory.decodeFile(file.getPath(),opts);
+        if(b==null)throw new IOException("Preview unavailable");
+        float[] p=corners.clone();
+        for(int i=0;i<p.length;i++)p[i]/=4;
+        Bitmap[] images=new Bitmap[6];
+        try{
+            for(int i=0;i<images.length;i++)images[i]=Scan.correct(b,p,i,false,96,78);
+            return images;
+        }finally{b.recycle();}
+    }
     void dispose(){
         if(file.exists()&&!file.delete())android.util.Log.w("MHPDF","Could not clear scan cache");
     }

@@ -330,6 +330,9 @@ public final class Checks extends Instrumentation {
             try(PDDocument doc=PDDocument.load(pages)){
                 require(doc.getNumberOfPages()==3,"Batch appended in one edit");
             }
+            Sheet[] split=a.split(m);
+            require(split[0].corners[2]==split[1].corners[0]&&split[1].corners[2]==corners[2],"Book seam");
+            for(Sheet half:split)half.dispose();
             a.dispose();
             Bitmap clean=Scan.correct(photo,corners,0,false);
             require(clean.getPixel(10,10)==Color.WHITE,"paper background");

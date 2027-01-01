@@ -17,6 +17,7 @@ final class Studio {
     LinearLayout box;
     Lens lens;
     int mode,index,replace=-1;
+    TextView progress;
     boolean all,layout,auto=true,grid;
     String name=new java.text.SimpleDateFormat("'Scan' yyyy-MM-dd HH.mm",Locale.ROOT).format(new Date());
     Studio(Main main){
@@ -31,11 +32,12 @@ final class Studio {
     static void shortcuts(Main m){
         new AlertDialog.Builder(m).setTitle("Scan & process").setItems(new String[]{
             "Scan documents","Single side · A4","ID card · front and back","Passport · A4","Collage images",
-            "Import photos","Open PDF","Merge PDFs","PDF compression"},(d,i)->{
+            "Import photos","Open PDF","Merge PDFs","PDF compression","Book · split a spread"},(d,i)->{
                 if(i==5)m.pick(Main.PHOTO);
                 else if(i==6)m.pick(Main.OPEN);
                 else if(i==7)m.pick(Main.MERGE);
                 else if(i==8)m.converters.pick(Converters.PDF,false);
+                else if(i==9){m.info("Capture both pages, then tap Split book in review.");m.launch(0);}
                 else m.launch(i);
             }).show();
     }
@@ -105,6 +107,7 @@ final class Studio {
         action(bar,auto?"Auto":"Manual",()->{auto=!auto;lens.automatic=auto;((Button)bar.getChildAt(2)).setText(auto?"Auto":"Manual");});
         action(bar,"Import",()->m.pick(Main.PHOTO));
         TextView hint=label("Allow camera access or import a photo");hint.setBackground(m.bg(0xb0000000,20));
+        progress=hint;
         lens=new Lens(this,hint);lens.grid=grid;lens.automatic=auto;lens.gate.locked=locked;
         FrameLayout stage=new FrameLayout(m);center(stage);
         stage.addView(lens);stage.addView(lens.guide);
@@ -135,13 +138,14 @@ final class Studio {
     }
     void process(Main.Task<Bitmap> input,boolean camera){
         stop();
+        if(progress!=null)progress.setText("Processing scan…");
         m.work("Reading page…",()->{
             Bitmap b=input.run();
             try{return new Sheet(m,b,Scan.detect(b));}finally{b.recycle();}
         },sheet->{
             boolean retake=replace>=0;
             if(retake){index=replace;sheet.filter=pages.get(index).filter;pages.set(index,sheet).dispose();replace=-1;}
-            else{index=pages.size();pages.add(sheet);}
+            else{if(all&&!pages.isEmpty())sheet.filter=pages.get(0).filter;index=pages.size();pages.add(sheet);}
             layout=false;
             if(camera&&!retake&&pages.size()<max())capture(true);else review();
         });
@@ -165,7 +169,7 @@ final class Studio {
                 return true;
             }
         });
-        TextView progress=label("Preparing preview…");box.addView(progress);
+        progress=label("Preparing preview…");box.addView(progress);
         LinearLayout nav=m.row();box.addView(nav);
         Button prev=button("‹",false,()->move(-1)),next=button("›",false,()->move(1));
         prev.setEnabled(index>0);prev.setAlpha(index>0?1:.35f);
@@ -179,7 +183,16 @@ final class Studio {
             if(m.busy){v.setChecked(all);return;}
             all=on;if(on){for(Sheet q:pages)q.filter=s.filter;review();}
         });
-        if(pages.size()>1)box.addView(check);
+        LinearLayout extras=m.row();
+        if(pages.size()>1)m.fill(extras,check);
+        if(mode==0&&pages.size()<max()&&s.turns%4==0)action(extras,"Split book",()->{
+            new AlertDialog.Builder(m).setTitle("Split at the centre?")
+                .setMessage("Two pages will replace this scan. Adjust the corners of each half with Crop.")
+                .setNegativeButton("Cancel",null).setPositiveButton("Split",(d,i)->m.work("Splitting…",()->s.split(m),pair->{
+                    pages.set(index,pair[0]);pages.add(index+1,pair[1]);s.dispose();review();
+                })).show();
+        });
+        box.addView(extras);
         HorizontalScrollView scroller=new HorizontalScrollView(m);LinearLayout filters=m.row();
         scroller.addView(filters);box.addView(scroller);
         for(int k:new int[]{5,2,3,1,4,0}){
@@ -187,7 +200,7 @@ final class Studio {
                 for(Sheet q:pages)if(all||q==s)q.filter=k;
                 review();
             });
-            filters.addView(f,m.dp(86),m.dp(50));
+            f.setTag(k);filters.addView(f,m.dp(86),m.dp(78));
             if(s.filter==k)f.post(()->scroller.scrollTo(f.getLeft()-m.dp(115),0));
         }
         LinearLayout tools=m.row();box.addView(tools);
@@ -200,7 +213,14 @@ final class Studio {
                 pages.remove(index).dispose();index=Math.max(0,index-1);layout=false;
                 if(pages.isEmpty())capture(false);else review();
             }).show());
-        m.work("Preview…",()->layout?Sheet.layout(pages,mode,650):s.render(650,m.letter,mode!=0),b->{
+        m.work("Preview…",()->new android.util.Pair<>(layout?Sheet.layout(pages,mode,650):s.render(650,m.letter,mode!=0),s.samples()),pair->{
+            Bitmap b=pair.first;
+            for(int i=0;i<filters.getChildCount();i++){
+                Button f=(Button)filters.getChildAt(i);
+                android.graphics.drawable.BitmapDrawable d=new android.graphics.drawable.BitmapDrawable(m.getResources(),pair.second[(Integer)f.getTag()]);
+                d.setBounds(0,0,m.dp(58),m.dp(43));f.setCompoundDrawables(null,d,null,null);
+                f.setPadding(0,m.dp(4),0,0);
+            }
             preview.setImageBitmap(b);progress.setText(layout?"A4 · Print preview":FILTERS[s.filter]+"   ·   "+MODES[mode]);
         });
     }
@@ -220,9 +240,13 @@ final class Studio {
             .setPositiveButton("Rename",(d,i)->{String n=field.getText().toString().trim().replaceAll("[^\\p{L}\\p{N} ._-]","_");
                 if(!n.isEmpty())name=n;review();}).show();
     }
+    void failed(){
+        if(progress!=null)progress.setText("Scan failed · Retry or import another photo");
+        if(lens!=null){lens.gate.locked=true;lens.start();}
+    }
     void finish(){
         if(mode==2&&pages.size()<2){m.info("Add the back of your ID first.");return;}
-        TextView note=label("Creating PDF…");box.addView(note,1);
+        progress.setText("Creating PDF…");
         m.work("Creating scan…",()->Sheet.export(m.data,pages,mode,m.letter),bytes->{
             if(m.data==null){m.open(bytes,true);m.copyName=name.toLowerCase(Locale.ROOT).endsWith(".pdf")?name:name+".pdf";}
             else m.apply(bytes,m.pageCount(bytes)-1);

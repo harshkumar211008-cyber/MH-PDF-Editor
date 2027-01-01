@@ -110,7 +110,7 @@ final class Lens extends TextureView implements TextureView.SurfaceTextureListen
             Camera.Parameters p=camera.getParameters();
             if(p.getSupportedFlashModes()==null||!p.getSupportedFlashModes().contains("torch")){m.info("No torch available");return;}
             p.setFlashMode("torch".equals(p.getFlashMode())?"off":"torch");camera.setParameters(p);
-        }catch(RuntimeException e){m.failed(e);}
+        }catch(RuntimeException e){m.info("Flash unavailable");android.util.Log.w("MHPDF","Torch unavailable",e);}
     }
     void shoot(){
         if(taking||m.busy)return;

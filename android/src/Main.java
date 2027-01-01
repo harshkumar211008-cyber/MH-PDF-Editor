@@ -75,6 +75,7 @@ public final class Main extends Activity {
         });
     }
     void failed(Throwable t){
+        if(studio!=null)studio.failed();
         busy=false;status.setText("Could not finish. Original unchanged.");
         android.util.Log.w("MHPDF","Operation failed: "+t.getClass().getSimpleName());
         info(t instanceof OutOfMemoryError?"Try a smaller document.":t.getMessage()==null?"Cannot process this file.":t.getMessage());
