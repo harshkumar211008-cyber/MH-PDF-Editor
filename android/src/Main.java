@@ -242,11 +242,15 @@ public final class Main extends Activity {
     }
     void more(){finishTyping(()->new Workspace(this).tools());}
     static Bitmap renderPage(Context c,byte[] bytes,int n,int edge)throws IOException{
+        return renderPage(c,bytes,n,edge,null);
+    }
+    static Bitmap renderPage(Context c,byte[] bytes,int n,int edge,int[] dimensions)throws IOException{
         File f=File.createTempFile("render",".pdf",c.getCacheDir());
         try{
             try(FileOutputStream out=new FileOutputStream(f)){out.write(bytes);}
             try(ParcelFileDescriptor fd=ParcelFileDescriptor.open(f,ParcelFileDescriptor.MODE_READ_ONLY);
                 PdfRenderer renderer=new PdfRenderer(fd);PdfRenderer.Page p=renderer.openPage(n)){
+                if(dimensions!=null)dimensions[0]=p.getWidth();
                 float scale=(float)edge/Math.max(p.getWidth(),p.getHeight());
                 Bitmap b=Bitmap.createBitmap(Math.max(1,Math.round(p.getWidth()*scale)),Math.max(1,Math.round(p.getHeight()*scale)),Bitmap.Config.ARGB_8888);
                 b.eraseColor(Color.WHITE);p.render(b,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);return b;
@@ -256,7 +260,9 @@ public final class Main extends Activity {
     void render(){render(null);}
     void render(Runnable after){
         design.state();counter.setText((page+1)+" / "+count);
-        work("Loading…",()->renderPage(this,data,page,2100),image->{
+        int[] width=new int[1];
+        work("Loading…",()->renderPage(this,data,page,2100,width),image->{
+            paper.points=width[0];
             paper.bitmap=image;paper.fit();
             if(currentFile!=null&&!dirty)new Recent(this).position(currentFile,page);
             if(after!=null)after.run();
@@ -294,29 +300,39 @@ public final class Main extends Activity {
     public void onBackPressed(){if(busy)return;if(entry!=null)discard();else if(data!=null)leave();else super.onBackPressed();}
     protected void onDestroy(){if(studio!=null)studio.dialog.dismiss();updates.stop();executor.shutdownNow();super.onDestroy();}
     void discard(){
-        if(entry!=null)stage.removeView(entry);entry=null;options.removeAllViews();design.state();
+        if(entry!=null)stage.removeView(entry);entry=null;paper.invalidate();options.removeAllViews();design.state();
     }
     void type(float x,float y,float[] pos){
-        origin=pos;entry=new EditText(this);entry.setHint("Type here");entry.setTextColor(INK);entry.setHintTextColor(0xff66728a);
-        entry.setBackground(bg(0xfaffffff,3));entry.setPadding(dp(3),0,dp(3),0);entry.setMaxLines(5);
+        origin=pos;
+        entry=new EditText(this);
+        entry.setBackground(null);entry.setPadding(0,0,0,0);
+        entry.setTextColor(INK);entry.setIncludeFontPadding(false);
+        entry.setMinWidth(dp(4));entry.setMinimumWidth(dp(4));entry.setMinimumHeight(0);
+        entry.setGravity(Gravity.TOP|Gravity.LEFT);entry.setMaxLines(5);
+        entry.setHorizontallyScrolling(true);
         entry.setFilters(new InputFilter[]{new InputFilter.LengthFilter(600)});
-        FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(match,wrap);
-        p.leftMargin=Math.max(0,Math.min((int)x,stage.getWidth()-dp(84)));p.topMargin=Math.max(0,Math.min((int)y,stage.getHeight()-dp(55)));
-        stage.addView(entry,p);entry.requestFocus();style();design.state();
-        stage.addOnLayoutChangeListener(new View.OnLayoutChangeListener(){
-            public void onLayoutChange(View v,int l,int t,int r,int b,int ol,int ot,int or,int ob){
-                if(entry==null||entry.getLayoutParams()!=p){v.removeOnLayoutChangeListener(this);return;}
-                int top=Math.max(0,Math.min((int)y,b-t-entry.getHeight()));
-                if(top!=p.topMargin){p.topMargin=top;entry.setLayoutParams(p);}
-            }
-        });
+        stage.addView(entry,new FrameLayout.LayoutParams(wrap,wrap));
+        entry.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(v==entry)placeCaret();});
+        entry.requestFocus();style();design.state();
         fill(options,button("Font",false,this::styles));fill(options,button("Cancel",false,this::discard));
         fill(options,button("Done",true,()->finishTyping(null)));
         entry.post(()->{if(entry!=null)getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(entry,0);});
     }
+    void placeCaret(){
+        if(entry==null||paper.points<=0||paper.rect.isEmpty())return;
+        RectF r=paper.rect;
+        float pixels=size*r.width()/paper.points;
+        if(Math.abs(entry.getTextSize()-pixels)>.01f){
+            entry.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,pixels);
+            entry.setLineSpacing(pixels*1.3f-entry.getPaint().getFontMetricsInt(null),1f);
+        }
+        float x=r.left+r.width()*origin[0],y=r.top+r.height()*origin[1];
+        entry.setX(Math.min(x,r.right-entry.getWidth()));
+        entry.setY(y+pixels-entry.getBaseline());
+    }
     void style(){
         entry.setTypeface(Typeface.create(new String[]{"sans-serif","serif","monospace"}[face],flags&3));
-        entry.setTextSize(Math.min(42,Math.max(15,size)));
+        placeCaret();
         entry.setPaintFlags((entry.getPaintFlags()&~(Paint.UNDERLINE_TEXT_FLAG|Paint.STRIKE_THRU_TEXT_FLAG))|
           ((flags&4)>0?Paint.UNDERLINE_TEXT_FLAG:0)|((flags&8)>0?Paint.STRIKE_THRU_TEXT_FLAG:0));
     }
@@ -347,7 +363,14 @@ public final class Main extends Activity {
                 for(int i=0;i<rows.length;i++)c.drawText(rows[i],4,3.3f*size+i*4.5f*size,paint);
             }
             return Pdf.mark(data,page,Collections.singletonList(origin),text,face,flags,size,false,fallback);
-        },b->{discard();apply(b,page,after);});
+        },b->{
+            float zoom=paper.zoom,dx=paper.dx,dy=paper.dy;
+            discard();
+            apply(b,page,()->{
+                paper.zoom=zoom;paper.dx=dx;paper.dy=dy;paper.invalidate();
+                if(after!=null)after.run();
+            });
+        });
     }
     void edit(){
         work("Reading text…",()->{
@@ -380,6 +403,7 @@ public final class Main extends Activity {
         }).show();
     }
     final class Paper extends View {
+        int points;
         Bitmap bitmap;float zoom=1,dx,dy,lastX,lastY;boolean multi;
         RectF rect=new RectF();Paint paint=new Paint(3);ArrayList<float[]> path=new ArrayList<>();
         ScaleGestureDetector scale=new ScaleGestureDetector(Main.this,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
@@ -397,6 +421,13 @@ public final class Main extends Activity {
             float w=bitmap.getWidth()*ratio,h=bitmap.getHeight()*ratio;
             dx=clamp(dx,Math.max(0,(w-getWidth())/2));dy=clamp(dy,Math.max(0,(h-getHeight())/2));
             rect.set(0,0,w,h);rect.offset((getWidth()-w)/2+dx,(getHeight()-h)/2+dy);
+            if(entry!=null){
+                float x=rect.left+w*origin[0],y=rect.top+h*origin[1];
+                float bottom=Math.max(0,getHeight()-Math.max(entry.getHeight(),size*w/points)-dp(4));
+                rect.offset(Math.max(0,Math.min(x,getWidth()-entry.getWidth()))-x,
+                    Math.max(0,Math.min(y,bottom))-y);
+                placeCaret();
+            }
             paint.setColor(0x18091e41);c.drawRect(rect.left,rect.top+dp(3),rect.right,rect.bottom+dp(3),paint);
             paint.setColor(Color.WHITE);c.drawBitmap(bitmap,null,rect,paint);
             if(path.size()>1){

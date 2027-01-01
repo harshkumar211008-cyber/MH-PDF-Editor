@@ -74,7 +74,7 @@ final class Design {
         // Keep one set of controls so pending checks update the visible status.
         LinearLayout controls=updatesCard;
         home.removeView(controls);content.addView(controls,m.match,m.wrap);
-        TextView version=m.label("MH PDF Editor 1.4.0",13,false);
+        TextView version=m.label("MH PDF Editor 1.4.1",13,false);
         version.setTextColor(GRAY);content.addView(version,m.match,m.wrap);
         ScrollView scroll=new ScrollView(m);scroll.addView(content);
         settings=new android.app.AlertDialog.Builder(m).setTitle("Settings").setView(scroll)
@@ -113,7 +113,7 @@ final class Design {
         vertical(box,18);
         LinearLayout card=m.col();card.setPadding(m.dp(12),m.dp(4),m.dp(12),m.dp(12));
         card.setBackground(m.bg(WHITE,18));m.updates.controls(card);updatesCard=card;box.addView(card);
-        TextView version=m.label("MH PDF Editor 1.4.0  ·  On-device editing",12,false);
+        TextView version=m.label("MH PDF Editor 1.4.1  ·  On-device editing",12,false);
         version.setTextColor(GRAY);version.setPadding(0,m.dp(14),0,m.dp(8));box.addView(version);
     }
     Button undo,redo,previous,next;

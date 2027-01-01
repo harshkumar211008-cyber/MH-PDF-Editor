@@ -53,6 +53,40 @@ public final class Checks extends Instrumentation {
         }
         throw new AssertionError("operation timed out");
     }
+    void inlineTyping(Main m)throws Exception{
+        runOnMainSync(()->{
+            m.select("Add text");
+            m.paper.zoom=1.5f;m.paper.invalidate();
+        });
+        waitForIdleSync();Thread.sleep(300);
+        runOnMainSync(()->{
+            RectF page=m.paper.rect;
+            float x=page.left+page.width()*.35f,y=page.top+page.height()*.55f;
+            for(int action:new int[]{0,1}){
+                android.view.MotionEvent event=android.view.MotionEvent.obtain(0,10,action,x,y,0);
+                m.paper.dispatchTouchEvent(event);event.recycle();
+            }
+            require(m.entry!=null&&m.entry.hasFocus(),"Tap must focus inline caret");
+            require(m.entry.getBackground()==null&&m.entry.getHint()==null,"No white box or placeholder");
+            m.entry.setText("Direct sample");
+        });
+        waitForIdleSync();Thread.sleep(700);
+        runOnMainSync(()->{
+            RectF page=m.paper.rect;
+            require(Math.abs(m.entry.getX()-(page.left+page.width()*.35f))<2,"Text detached horizontally");
+            require(Math.abs(m.entry.getY()+m.entry.getBaseline()-(page.top+page.height()*.55f+m.entry.getTextSize()))<3,"Baseline detached");
+            require(m.entry.getWidth()<page.width()*.6f,"Field must not cover the page");
+        });
+        if(virtualCamera)captureUI(m,"android-inline");
+        runOnMainSync(()->find(m.root,"Done").performClick());idle(m);
+        require(m.paper.zoom==1.5f&&m.tool.equals("Add text"),"Keep tool and zoom after typing");
+        try(PDDocument d=PDDocument.load(m.data)){
+            require(Pdf.strings(d.getPage(0),-1,null,d).contains("Direct sample"),"Inline text missing");
+        }
+        runOnMainSync(()->m.travel(m.past,m.future));idle(m);
+        runOnMainSync(()->{m.type(50,60,new float[]{.3f,.4f});m.entry.setText("Cancel sample");m.discard();});
+        require(m.past.isEmpty()&&m.entry==null,"Cancel must discard without history");
+    }
     void settings(Main m)throws Exception{
         android.view.View gear=m.root.findViewWithTag("settings");
         require(gear!=null&&gear.getContentDescription().toString().equals("Settings"),"Settings gear missing");
@@ -341,6 +375,8 @@ public final class Checks extends Instrumentation {
             runOnMainSync(()->{try{m.open(first,false);}catch(Exception e){throw new RuntimeException(e);}});idle(m);
             require(m.paper.bitmap!=null,"page render");
             require(!m.updates.canStart(),"Update interrupted document");
+            inlineTyping(m);
+            require(Arrays.equals(first,m.data),"Inline undo changed document");
             runOnMainSync(()->{m.select("Add text");m.type(64,200,new float[]{.1f,.52f});m.entry.setText("Added label");m.flags=15;m.finishTyping(null);});idle(m);
             require(m.past.size()==1&&m.tool.equals("Add text"),"repeat text");
             runOnMainSync(()->m.travel(m.past,m.future));idle(m);
