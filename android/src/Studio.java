@@ -32,12 +32,13 @@ final class Studio {
     static void shortcuts(Main m){
         new AlertDialog.Builder(m).setTitle("Scan & process").setItems(new String[]{
             "Scan documents","Single side · A4","ID card · front and back","Passport · A4","Collage images",
-            "Import photos","Open PDF","Merge PDFs","PDF compression","Book · split a spread"},(d,i)->{
+            "Import photos","Open PDF","Merge PDFs","PDF compression","Book · split a spread","PDF watermark"},(d,i)->{
                 if(i==5)m.pick(Main.PHOTO);
                 else if(i==6)m.pick(Main.OPEN);
                 else if(i==7)m.pick(Main.MERGE);
                 else if(i==8)m.converters.pick(Converters.PDF,false);
                 else if(i==9){m.info("Capture both pages, then tap Split book in review.");m.launch(0);}
+                else if(i==10)m.pick(Main.MARK);
                 else m.launch(i);
             }).show();
     }

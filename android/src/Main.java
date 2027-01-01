@@ -20,7 +20,7 @@ import com.tom_roush.pdfbox.multipdf.PDFMergerUtility;
 
 public final class Main extends Activity {
     static final int RED=0xffd51e2c,INK=0xff152035,WHITE=0xffffffff,LIGHT=0xfffff1f2;
-    static final int OPEN=1,SAVE=2,CAMERA=3,PHOTO=4,MERGE=5;
+    static final int OPEN=1,SAVE=2,CAMERA=3,PHOTO=4,MERGE=5,MARK=6;
     final ExecutorService executor=Executors.newSingleThreadExecutor();
     LinearLayout root,toolbar,options;TextView status,counter;FrameLayout stage;Paper paper;
     byte[] data;int page,count;String tool="View";boolean busy,dirty,letter;
@@ -164,10 +164,11 @@ public final class Main extends Activity {
         if(id==SAVE&&uri!=null){
             work("Saving copy…",()->{try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException("Choose a different save location.");out.write(data);}return new Recent(this).name(uri);},
                 name->{currentFile=null;savedRevision=revision;dirty=false;info("Copy saved");new Recent(this).remember(uri,name);});
-        }else if(id==OPEN&&uri!=null){
+        }else if((id==OPEN||id==MARK)&&uri!=null){
             Recent recent=new Recent(this);
             work("Opening…",()->new AbstractMap.SimpleEntry<>(read(uri),recent.name(uri)),pair->{
                 open(pair.getKey(),false,recent.pageOf(uri));recent.remember(uri,pair.getValue());
+                if(id==MARK)new Workspace(this).watermark();
             });
         }
         else if(id==CAMERA||id==PHOTO){

@@ -201,6 +201,10 @@ public final class Checks extends Instrumentation {
                 require(d.getNumberOfPages()==3&&d.getPage(0).getMediaBox().getWidth()==612,"New document");
                 require(d.getPage(1).hasContents(),"Grid missing");
             }
+            byte[] marked=Pdf.watermark(sample,"SAMPLE");
+            require(Pages.find(marked,"SAMPLE",true).size()==1&&Pages.find(marked,"Revised heading",true).size()==1,"Watermark preserves text");
+            require(Pages.find(sample,"SAMPLE",true).isEmpty(),"Input unchanged");
+            require(Pages.find(Pdf.watermark(sheets,"COPY"),"COPY",true).size()==3,"Every page marked");
             byte[] copy=Pages.change(sample,0,"Duplicate",1);
             byte[] rotated=Pages.change(copy,1,"Rotate",1);
             byte[] moved=Pages.change(rotated,1,"Move",0);
