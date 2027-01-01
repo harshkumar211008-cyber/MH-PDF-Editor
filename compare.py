@@ -329,9 +329,9 @@ def report(old, new, old_name, new_name, result, progress=lambda done, total: No
     out = pdf.open()
     try:
         for doc in (old, new):
-            copy = pdf.open(stream=doc.tobytes(), filetype="pdf")
-            copy.bake()     # Comments, stamps and form answers become visible in the report.
+            copy = pdf.open(stream=doc.tobytes(no_new_id=True), filetype="pdf")
             copies.append(copy)
+            copy.bake()     # Comments, stamps and form answers become visible in the report.
         page = out.new_page(width=842, height=595)
         write(page, (40, 34, 800, 74), "Comparison", 26, bold=True)
         write(page, (40, 84, 800, 104), f"Old: {old_name}   ({len(old)} page{'s' if len(old) != 1 else ''})", 12, OLD)

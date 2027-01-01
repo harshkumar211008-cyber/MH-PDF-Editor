@@ -83,6 +83,14 @@ final class Workspace {
             });
         }).show();
     }
+    void watermark(){
+        EditText field=new EditText(m);field.setSingleLine(true);field.setHint("e.g. COPY");
+        new AlertDialog.Builder(m).setTitle("Watermark all pages").setView(field)
+            .setMessage("Diagonal text at 22% opacity. You can undo before saving.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Apply",(d,i)->{
+                String text=field.getText().toString();m.modify(()->Pdf.watermark(m.data,text));
+            }).show();
+    }
     void tools(){
         ScrollView scroll=new ScrollView(m);LinearLayout box=m.col();scroll.addView(box);
         box.setPadding(m.dp(14),0,m.dp(14),m.dp(12));
@@ -90,7 +98,7 @@ final class Workspace {
         group(menu,box,"Read","View","Find text","Go to page","Fit");
         group(menu,box,"Edit","Add text","Edit text","Draw","Highlight","Table","Sign","Comment","Comments");
         group(menu,box,"Pages","Move","Duplicate","Rotate","Delete","Scan","Add photo page");
-        group(menu,box,"Output","Compress","Print","Direct USB print","Save copy");
+        group(menu,box,"Output","Watermark","Compress","Print","Direct USB print","Save copy");
         menu.show();
         android.view.Window window=menu.getWindow();
         if(window!=null){
@@ -121,6 +129,7 @@ final class Workspace {
             case "Add photo page":m.pick(Main.PHOTO);break;
             case "Direct USB print":Printing.usb(m);break;
             case "Save copy":m.save();break;
+            case "Watermark":watermark();break;
             case "Print":Printing.choose(m);break;
             case "Comments":Notes.list(m);break;
             default:m.select(name);

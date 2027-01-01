@@ -44,6 +44,17 @@ final class Scan extends View {
         }
         return valid(q,w,h)?q:new float[]{0,0,w,0,w,h,0,h};
     }
+    static float[] live(Bitmap b){
+        float[] q=detect(b);
+        int w=b.getWidth(),h=b.getHeight();
+        float area=0;
+        for(int i=0;i<8;i+=2){
+            int j=(i+2)%8;
+            if(q[i]<=1||q[i+1]<=1||q[i]>=w-2||q[i+1]>=h-2)return null;
+            area+=q[i]*q[j+1]-q[j]*q[i+1];
+        }
+        return area>w*h*.30f?q:null;
+    }
     static boolean valid(float[] p,int w,int h){
         for(int k=0;k<8;k+=2){
             int b=(k+2)%8,c=(k+4)%8;
@@ -75,6 +86,9 @@ final class Scan extends View {
     static Bitmap correct(Bitmap photo,float[] p,int mode,boolean letter)throws IOException{
         int w=letter?1700:1654,h=letter?2200:2339;
         if(Math.hypot(p[2]-p[0],p[3]-p[1])>Math.hypot(p[6]-p[0],p[7]-p[1])){int t=w;w=h;h=t;}
+        return correct(photo,p,mode,letter,w,h);
+    }
+    static Bitmap correct(Bitmap photo,float[] p,int mode,boolean letter,int w,int h)throws IOException{
         Matrix matrix=new Matrix();
         if(!matrix.setPolyToPoly(p,0,new float[]{0,0,w,0,w,h,0,h},0,4))throw new IOException("Adjust the four corners.");
         Bitmap b=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
@@ -91,6 +105,9 @@ final class Scan extends View {
             int l=Math.max(0,x-34),r=Math.min(w,x+35),t=Math.max(0,y-34),d=Math.min(h,y+35);
             int mean=(sum[d*(w+1)+r]-sum[d*(w+1)+l]-sum[t*(w+1)+r]+sum[t*(w+1)+l])/((r-l)*(d-t));
             int c=pixels[k];float f=265f/Math.max(140,mean);
+            if(mode==3){pixels[k]=Color.rgb(45+Color.red(c)*210/255,45+Color.green(c)*210/255,45+Color.blue(c)*210/255);continue;}
+            if(mode==4){int g=gray(c);pixels[k]=Color.rgb(g,g,g);continue;}
+            if(mode==5)f=245f/Math.max(105,mean);
             pixels[k]=mode==0?(gray(c)<Math.max(60,mean*.87)?Color.BLACK:Color.WHITE):
                 Color.rgb(Math.min(255,(int)(Color.red(c)*f)),Math.min(255,(int)(Color.green(c)*f)),Math.min(255,(int)(Color.blue(c)*f)));
         }

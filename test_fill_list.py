@@ -196,7 +196,9 @@ class ListTests(EasyTests):
             dialog.accept()
             return dialog.result()
         with patch.object(fill_list.FillDialog, "exec", fill), patch("fill_list.QFileDialog.getExistingDirectory", return_value=str(folder)), patch.object(self.w, "show_export_result") as shown:
+            before = self.w.doc.pdf.tobytes(no_new_id=True)
             self.w.commands["Fill from a list"].click()
+            self.assertTrue(self.w.doc.pdf.tobytes(no_new_id=True) == before, "Batch changed template")
         self.assertEqual(sorted(p.name for p in shown.call_args[0][0].iterdir()), ["Asha Verma.pdf", "आशा वर्मा.pdf"])
         self.assertEqual(fill_list.read_excel(self.root/"empty.xlsx"), [["Full name", "Phone", "Address", "Member", "City", "PIN code"]])
         self.assertFalse(self.w.doc.dirty, "the open form itself must not change")

@@ -421,7 +421,9 @@ class WorkflowTests(unittest.TestCase):
         model=Document(document,password="known-test-password")
         with TemporaryDirectory() as folder:
             output=Path(folder)/"private-completed.pdf"
+            before=document.tobytes(no_new_id=True)
             flatten_forms(model,output)
+            self.assertTrue(document.tobytes(no_new_id=True)==before, "Flatten changed the source")
             with pdf.open(output) as saved:
                 self.assertTrue(saved.needs_pass)
                 self.assertTrue(saved.authenticate("known-test-password"))

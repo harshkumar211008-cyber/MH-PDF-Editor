@@ -201,7 +201,11 @@ class ScanTests(EasyTests):
 
     def test_copy_fits_the_limit_with_the_best_quality(self):
         model = Document(self.heavy(), False)
-        full = len(model.pdf.tobytes(garbage=3, deflate=True))
+        # Ordinary serialization generates a new trailer ID whose encoded size varies.
+        def snapshot():
+            return model.pdf.tobytes(garbage=3, deflate=True, no_new_id=True)
+        original = snapshot()
+        full = len(original)
         steps = []
         for limit in (full*2, full//2, full//8):
             result, size, step = operations.compress_to(model, limit)
@@ -211,7 +215,20 @@ class ScanTests(EasyTests):
                 steps.append(step)
         self.assertEqual(steps[0], 0)
         self.assertLess(steps[1], steps[2])
-        self.assertEqual(len(model.pdf.tobytes(garbage=3, deflate=True)), full, "the open PDF must not change")
+        after = snapshot()
+        self.assertEqual(len(after), full, "the open PDF must not change")
+        self.assertTrue(after == original, "compression changed source bytes")
+
+    def test_fixed_quality_copy_preserves_source(self):
+        with self.heavy(1) as doc:
+            model = Document(doc, False)
+            before = doc.tobytes(no_new_id=True)
+            output = self.root / "fixed-quality.pdf"
+            operations.compress(model, output, 96, 65)
+            with pdf.open(output) as saved:
+                self.assertIn("Keep these words", saved[0].get_text())
+                self.assertTrue(saved[0].get_images())
+            self.assertTrue(doc.tobytes(no_new_id=True) == before, "Fixed quality changed input")
 
     def test_limit_from_the_window(self):
         self.heavy().save(self.root/"big.pdf")
@@ -233,6 +250,41 @@ class ScanTests(EasyTests):
         with patch.object(self.w, "destination", return_value=str(self.root/"big.pdf")):
             self.w.compress_to_limit("100 KB")
         self.assertEqual(len(errors), 5)
+
+    def test_interrupted_compression_releases_trials_and_allows_retry(self):
+        original_open = pdf.open
+        trials = []
+
+        def track(*args, **kwargs):
+            candidate = original_open(*args, **kwargs)
+            trials.append(candidate)
+            return candidate
+
+        def cancel():
+            if len(trials) == 2:
+                raise InterruptedError
+
+        with pdf.open() as source:
+            source.new_page().insert_text((50, 70), "Retry sample")
+            model = Document(source, False)
+            before = source.tobytes(no_new_id=True)
+            with patch.object(operations.pdf, "open", track):
+                with self.subTest("cancel after two candidates"):
+                    with self.assertRaises(InterruptedError):
+                        operations.compress_to(model, 1, cancel)
+                    self.assertEqual([doc.is_closed for doc in trials], [True, True])
+                trials.clear()
+                with self.subTest("failure before candidate is measured"):
+                    with patch.object(pdf.Document, "rewrite_images", side_effect=RuntimeError("rewrite failed")):
+                        with self.assertRaisesRegex(RuntimeError, "rewrite failed"):
+                            operations.compress_to(model, 1)
+                    self.assertEqual([doc.is_closed for doc in trials], [True, True])
+            self.assertEqual(source.tobytes(no_new_id=True), before)
+            result, size, step = operations.compress_to(model, 100000)
+            with result:
+                self.assertIn("Retry sample", result[0].get_text())
+                self.assertLessEqual(size, 100000)
+                self.assertEqual(step, 0)
 
     def test_locked_pdf_stays_locked(self):
         model = Document(self.heavy(1), False, "secret12")

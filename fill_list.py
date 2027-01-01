@@ -495,7 +495,7 @@ def run(window):
         QApplication.processEvents()
         return not progress.wasCanceled()
     try:
-        result = make(window.doc.pdf.tobytes(), titles, rows, columns, folder, window.path.stem, naming, together, fixed, window.doc.password, tick)
+        result = make(window.doc.pdf.tobytes(no_new_id=True), titles, rows, columns, folder, window.path.stem, naming, together, fixed, window.doc.password, tick)
     except Exception as exc:
         window.error(exc)
         return

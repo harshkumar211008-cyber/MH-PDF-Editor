@@ -107,16 +107,42 @@ final class Pdf {
         }
         return labels;
     }
+    static byte[] watermark(byte[] data,String input)throws IOException{
+        String text=input.trim();
+        if(text.isEmpty()||text.length()>80)throw new IOException("Enter 1 to 80 characters.");
+        PDType1Font font=PDType1Font.HELVETICA_BOLD;
+        float width;
+        try{width=font.getStringWidth(text)/1000f;}
+        catch(IllegalArgumentException e){throw new IOException("Use Latin letters and numbers for this watermark.",e);}
+        try(PDDocument doc=PDDocument.load(data)){
+            for(PDPage page:doc.getPages()){
+                PDRectangle r=page.getCropBox();
+                float size=Math.min(72,r.getWidth()*.78f/width);
+                try(PDPageContentStream s=new PDPageContentStream(doc,page,PDPageContentStream.AppendMode.APPEND,true,true)){
+                    PDExtendedGraphicsState alpha=new PDExtendedGraphicsState();
+                    alpha.setNonStrokingAlphaConstant(.22f);s.setGraphicsStateParameters(alpha);
+                    s.setNonStrokingColor(130,45,55);
+                    s.transform(Matrix.getRotateInstance(Math.toRadians(32+page.getRotation()),
+                        r.getLowerLeftX()+r.getWidth()/2,r.getLowerLeftY()+r.getHeight()/2));
+                    line(s,font,size,-width*size/2,-size*.35f,text);
+                }
+            }
+            return save(doc);
+        }
+    }
     static byte[] photo(byte[] data,Bitmap bmp,boolean letter)throws IOException{
         try(PDDocument doc=data==null?new PDDocument():PDDocument.load(data)){
+            appendPhoto(doc,bmp,letter);
+            return save(doc);
+        }
+    }
+    static void appendPhoto(PDDocument doc,Bitmap bmp,boolean letter)throws IOException{
             PDRectangle r=letter?PDRectangle.LETTER:PDRectangle.A4;
             if(bmp.getWidth()>bmp.getHeight())r=new PDRectangle(r.getHeight(),r.getWidth());
             PDPage page=new PDPage(r);doc.addPage(page);
             try(PDPageContentStream s=new PDPageContentStream(doc,page)){
                 s.drawImage(JPEGFactory.createFromImage(doc,bmp,.94f),0,0,r.getWidth(),r.getHeight());
             }
-            return save(doc);
-        }
     }
     static byte[] compress(byte[] data,long limit)throws IOException{
         byte[] best=data;

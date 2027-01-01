@@ -37,8 +37,8 @@ import theme
 
 APP = "MH PDF Editor"
 MOBILE_URL = "https://harshkumar211008-cyber.github.io/MH-PDF-Editor/"
-ANDROID_APK = "https://github.com/harshkumar211008-cyber/MH-PDF-Editor/releases/download/v6.36.4/MH-PDF-Editor-Android.apk"
-VERSION = "6.36.4"
+ANDROID_APK = "https://github.com/harshkumar211008-cyber/MH-PDF-Editor/releases/download/v6.36.5/MH-PDF-Editor-Android.apk"
+VERSION = "6.36.5"
 PDFS = "PDF documents (*.pdf)"
 IMAGES = "Images (*.jpg *.jpeg *.png *.bmp *.webp *.tiff *.tif *.heic *.heif)"
 IMAGE_EXTENSIONS = {".jpg",".jpeg",".png",".bmp",".webp",".tiff",".tif",".heic",".heif",".hif"}
@@ -2408,6 +2408,7 @@ class Window(Studio,QMainWindow):
         Password protection does not apply to exported pictures, Word, Excel or text files.</p>
         <p><b>Ctrl+Z</b> undo &nbsp; <b>Ctrl+Y</b> redo &nbsp; <b>Del</b> delete item &nbsp; <b>Ctrl+D</b> duplicate &nbsp; <b>Esc</b> finish or cancel<br>
         <b>Ctrl+0</b> fit page &nbsp; <b>Ctrl+1</b> 100% &nbsp; <b>Ctrl+wheel</b> zoom &nbsp; <b>Ctrl+W</b> close tab &nbsp; <b>F11</b> full screen &nbsp; <b>Ctrl+F1</b> fold the ribbon</p>
+        <p><b>Compress PDF</b> saves a separate copy. Cancel during the quality check to retry with a different size limit.</p>
         <p><b>Files attached to a PDF</b> are under <b>Files</b> in the left panel: open, save, add or remove them. <b>Edit &gt; Snapshot</b> copies part of a page as a picture. Hold <b>Shift</b> while dragging to save a PNG instead. <b>Home &gt; Read aloud</b> starts at the first selected word and continues through later pages. With no selection, it starts at the top of the current page. For Hindi, add a Hindi voice in Windows Settings &gt; Time &amp; language &gt; Speech &gt; Manage voices. Read aloud switches voices automatically for Hindi and English. The Pages list follows along and keeps the current page in view. <b>Home &gt; Two pages</b> shows pages side by side. <b>Home &gt; Book view</b> puts the cover alone on the right, then pairs pages 2 and 3, 4 and 5, and so on. Click again for one page at a time.</p>""")
         layout.addWidget(browser,1)
         row=hbox()

@@ -72,7 +72,7 @@ def page_area(page, mode, box, color, width):
 
 def compress(model, path, dpi, quality):
     from document import write_copy
-    with pdf.open(stream=model.pdf.tobytes(),filetype="pdf") as result:
+    with pdf.open(stream=model.pdf.tobytes(no_new_id=True),filetype="pdf") as result:
         result.rewrite_images(dpi_threshold=int(dpi*1.15),dpi_target=dpi,quality=quality)
         write_copy(result,path,model.password)
 
@@ -85,34 +85,35 @@ def compress_to(model, limit, tick=None):
     """The best looking copy of at most limit bytes: (PDF, its size, step in STEPS). It can be larger if nothing helps."""
     import protection
     options = protection.options(model.password) if model.password is not None else {}
-    raw = model.pdf.tobytes()
-    made = {}
+    raw = model.pdf.tobytes(no_new_id=True)
+    trials = {}
+    sizes = {}
     def size(step):
-        if step not in made:
+        if step not in sizes:
             if tick:
                 tick()
-            result = pdf.open("pdf",raw)
+            result = trials[step] = pdf.open("pdf",raw)
             if STEPS[step]:
                 dpi,quality = STEPS[step]
                 result.rewrite_images(dpi_threshold=dpi+1,dpi_target=dpi,quality=quality)
-            made[step] = result,len(result.tobytes(garbage=3,deflate=True,use_objstms=1,**options))
-        return made[step][1]
-    low,high = 0,len(STEPS)-1
-    if size(0)<=limit:
-        high = 0
-    while low<high:
-        middle = (low+high)//2
-        if size(middle)<=limit:
-            high = middle
-        else:
-            low = middle+1
-    size(low)
-    if made[low][1]>limit:
-        low = min(made,key=lambda step:made[step][1])
-    for step,(result,_) in made.items():
-        if step!=low:
-            result.close()
-    return *made[low],low
+            sizes[step] = len(result.tobytes(garbage=3,deflate=True,use_objstms=1,**options))
+        return sizes[step]
+    try:
+        low,high = 0,len(STEPS)-1
+        if size(0)<=limit:
+            high = 0
+        while low<high:
+            middle = (low+high)//2
+            if size(middle)<=limit:
+                high = middle
+            else:
+                low = middle+1
+        if size(low)>limit:
+            low = min(sizes,key=sizes.get)
+        return trials.pop(low),sizes[low],low
+    finally:
+        for candidate in trials.values():
+            candidate.close()
 
 
 def create_field(page, box, kind, name, label="", required=False, multiline=False, choices=None, fontsize=11):
@@ -246,7 +247,7 @@ def make_document(paper="A4",landscape=False,count=1,layout="Blank",background=(
 
 def flatten_forms(model,path):
     from document import write_copy
-    with pdf.open(stream=model.pdf.tobytes(),filetype="pdf") as result:
+    with pdf.open(stream=model.pdf.tobytes(no_new_id=True),filetype="pdf") as result:
         result.bake(annots=False,widgets=True)
         if any(field for page in result for field in page.widgets()):
             raise ValueError("The completed copy still contains editable form fields.")

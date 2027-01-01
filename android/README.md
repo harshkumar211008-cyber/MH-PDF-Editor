@@ -2,6 +2,12 @@
 
 A native Java app for Android 8.0 and newer. PDF editing works offline. The updater uses internet access to fetch release information and APKs from GitHub. It sends no PDFs or file names. Use Open PDF or Try a sample to start. Use Save copy before closing the app. The operating system may reclaim unsaved work.
 
+## Scan shortcuts in 1.4.0
+
+Use Scan to PDF for automatic or manual capture. Frame light paper against a darker background. Move away between automatic captures or tap the shutter. Tap Review to swipe between pages, change filters, crop, rotate, retake or split a spread. Done opens the result in the editor. Use Save copy to keep it.
+
+Scan shortcuts includes Single side, ID card and Passport layouts for A4, a four-image collage and PDF watermarking. Check A4 preview before printing. Scans remain images without OCR.
+
 ## Convert & resize on the home screen
 
 - Image KB / MB exports JPEG, PNG or WebP. Enter a maximum in decimal KB or MB. Large pictures may be downsampled and JPEG uses a white background. The result screen shows bytes before saving.
@@ -23,7 +29,7 @@ A native Java app for Android 8.0 and newer. PDF editing works offline. The upda
 * Scan to PDF captures a page. Adjust the four corners and choose a filter. All tools → Scan appends a page. A4 is the default, with Letter available.
 * Print uses Android printing or sends monochrome PCL 5e or PostScript jobs to compatible USB host printers. Choose your printer language carefully. USB OTG and hardware support are required.
 * Compression targets a maximum size. Some files cannot reach the limit while preserving text and page geometry. Saving changes may invalidate signatures.
-* Install 1.3.0 over versions older than 1.2.0 to enable updates. Automatic updates are on by default. The home screen checks at most once every six hours after a successful check. Check for updates checks immediately. Android may ask you to allow installs from this app or confirm the update. Turn Automatic updates off to stop scheduled checks.
+* Install 1.4.0 over versions older than 1.2.0 to enable updates. Automatic updates are on by default. The home screen checks at most once every six hours after a successful check. Check for updates checks immediately. Android may ask you to allow installs from this app or confirm the update. Turn Automatic updates off to stop scheduled checks.
 
 ## Build
 

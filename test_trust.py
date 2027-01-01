@@ -303,13 +303,37 @@ class CompareTests(unittest.TestCase):
             page = new[0]
             self.assertEqual(next(page.annots()).info["content"], markup)
 
+    def test_report_releases_both_copies_when_second_bake_fails(self):
+        copies = []
+        bake = pdf.Document.bake
+
+        def fail_second(doc):
+            copies.append(doc)
+            if len(copies) == 2:
+                raise RuntimeError("synthetic flatten failure")
+            return bake(doc)
+
+        with simple("Before") as old, simple("After") as new:
+            result = compare.compare(old, new)
+            with patch.object(pdf.Document, "bake", fail_second):
+                with self.assertRaisesRegex(RuntimeError, "synthetic flatten failure"):
+                    compare.report(old, new, "before", "after", result)
+            self.assertEqual([doc.is_closed for doc in copies], [True, True])
+            with pdf.open("pdf", compare.report(old, new, "before", "after", result)) as retry:
+                self.assertIn("Before", retry[1].get_text())
+                self.assertIn("After", retry[1].get_text())
+
     def test_blank_and_turned_pages(self):
         old, new = pdf.open(), pdf.open()
         old.new_page()
         new.new_page().set_rotation(90)
         result = compare.compare(old, new)
         self.assertEqual(result["changed"], [(0, 0)])
+        sources = [doc.tobytes(no_new_id=True) for doc in (old, new)]
         compare.report(old, new, "a", "b", result)
+        for doc, before in zip((old, new), sources):
+            with self.subTest(rotation=doc[0].rotation):
+                self.assertTrue(doc.tobytes(no_new_id=True) == before, "Report changed input")
 
 
 class WindowTests(EasyTests):
