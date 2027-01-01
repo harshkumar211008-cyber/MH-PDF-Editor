@@ -44,3 +44,5 @@ Use Android apksigner with your private key for distribution. The Android workfl
 ## Publishing updates
 
 Include android-update.json on the latest GitHub release alongside MH-PDF-Editor-Android.apk. Provide integer versionCode and size in bytes, lowercase sha256, and tag such as v6.36.4. Increase the version code on each new Android build and keep the signing identity. The updater checks size, digest, package name, installed signer and a strictly newer version before sending the APK to Android. Retain the Windows installer and signed Windows update files on the latest release.
+
+Tap the gear on Home to open Settings. Choose your scan paper size, manage automatic updates or check for updates now.

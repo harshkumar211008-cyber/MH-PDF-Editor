@@ -53,6 +53,25 @@ public final class Checks extends Instrumentation {
         }
         throw new AssertionError("operation timed out");
     }
+    void settings(Main m)throws Exception{
+        android.view.View gear=m.root.findViewWithTag("settings");
+        require(gear!=null&&gear.getContentDescription().toString().equals("Settings"),"Settings gear missing");
+        for(int i=0;i<2;i++){
+            runOnMainSync(gear::performClick);idle(m);
+            AlertDialog dialog=m.design.settings;
+            require(dialog!=null&&dialog.isShowing(),"Gear must open Settings");
+            android.view.View panel=dialog.getWindow().getDecorView();
+            require(find(panel,"Check for updates")!=null,"Updater missing in Settings");
+            android.widget.Switch paper=panel.findViewWithTag("letter");
+            require(paper!=null&&paper.isChecked()==m.letter,"Scan preference differs");
+            runOnMainSync(paper::performClick);idle(m);
+            require(m.letter==paper.isChecked()&&m.letter==m.getSharedPreferences("scanner",0).getBoolean("letter",!m.letter),"Save paper choice");
+            if(i==0)runOnMainSync(()->dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick());
+            else runOnMainSync(dialog::cancel);
+            idle(m);
+            require(!dialog.isShowing()&&find(m.root,"Check for updates")!=null,"Home controls lost on dismissal");
+        }
+    }
     void checkUpdates(Main m)throws Exception{
         byte[] bytes="synthetic apk".getBytes("UTF-8");
         String sha=AppUpdate.digest(bytes);
@@ -208,6 +227,7 @@ public final class Checks extends Instrumentation {
             Main m=(Main)startActivitySync(new Intent(getTargetContext(),Main.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             waitForIdleSync();
             require(find(m.root,"Check for updates")!=null,"Missing update action");
+            settings(m);
             checkUpdates(m);
             byte[] sample=Pdf.create(true);
             try(PDDocument doc=PDDocument.load(sample)){

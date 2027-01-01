@@ -53,10 +53,43 @@ final class Design {
         b.setCompoundDrawables(glyph(id,color,21),null,null,null);
         b.setMinHeight(m.dp(58));background(b,WHITE,14,true);return b;
     }
-    void header(LinearLayout box,ScrollView scroll,boolean intro){
+    android.app.AlertDialog settings;
+    LinearLayout updatesCard;
+    void showSettings(){
+        if(settings!=null&&settings.isShowing())return;
+        LinearLayout home=(LinearLayout)updatesCard.getParent();
+        int position=home.indexOfChild(updatesCard);
+        LinearLayout content=m.col();
+        content.setPadding(m.dp(16),0,m.dp(16),m.dp(8));
+        title(content,"Scanning");
+        Switch paper=new Switch(m);paper.setTag("letter");
+        paper.setText("Use Letter paper instead of A4");
+        paper.setTextColor(INK);paper.setMinHeight(m.dp(52));paper.setChecked(m.letter);
+        paper.setOnCheckedChangeListener((v,on)->{
+            m.letter=on;
+            m.getSharedPreferences("scanner",0).edit().putBoolean("letter",on).apply();
+        });
+        content.addView(paper,m.match,m.wrap);
+        title(content,"Updates");
+        // Keep one set of controls so pending checks update the visible status.
+        LinearLayout controls=updatesCard;
+        home.removeView(controls);content.addView(controls,m.match,m.wrap);
+        TextView version=m.label("MH PDF Editor 1.4.0",13,false);
+        version.setTextColor(GRAY);content.addView(version,m.match,m.wrap);
+        ScrollView scroll=new ScrollView(m);scroll.addView(content);
+        settings=new android.app.AlertDialog.Builder(m).setTitle("Settings").setView(scroll)
+            .setPositiveButton("Done",null).create();
+        settings.setOnDismissListener(d->{
+            content.removeView(controls);
+            home.addView(controls,position);
+            settings=null;
+        });
+        settings.show();
+    }
+    void header(LinearLayout box,boolean intro){
         LinearLayout row=m.row();
         row.addView(new Brand(m,intro),m.dp(162),m.dp(54));row.addView(new View(m),new LinearLayout.LayoutParams(0,1,1));
-        Button setup=icon(R.drawable.mh_settings2,"Update settings",()->scroll.fullScroll(View.FOCUS_DOWN));
+        Button setup=icon(R.drawable.mh_settings2,"Settings",this::showSettings);setup.setTag("settings");
         background(setup,WHITE,16,true);row.addView(setup,m.dp(48),m.dp(48));
         box.addView(row);vertical(box,14);
         Button open=m.button("Open PDF",true,()->m.pick(OPEN));compact(open,19);
@@ -79,7 +112,7 @@ final class Design {
     void updateArea(LinearLayout box){
         vertical(box,18);
         LinearLayout card=m.col();card.setPadding(m.dp(12),m.dp(4),m.dp(12),m.dp(12));
-        card.setBackground(m.bg(WHITE,18));m.updates.controls(card);box.addView(card);
+        card.setBackground(m.bg(WHITE,18));m.updates.controls(card);updatesCard=card;box.addView(card);
         TextView version=m.label("MH PDF Editor 1.4.0  ·  On-device editing",12,false);
         version.setTextColor(GRAY);version.setPadding(0,m.dp(14),0,m.dp(8));box.addView(version);
     }
