@@ -46,3 +46,5 @@ Use Android apksigner with your private key for distribution. The Android workfl
 Include android-update.json on the latest GitHub release alongside MH-PDF-Editor-Android.apk. Provide integer versionCode and size in bytes, lowercase sha256, and tag such as v6.36.4. Increase the version code on each new Android build and keep the signing identity. The updater checks size, digest, package name, installed signer and a strictly newer version before sending the APK to Android. Retain the Windows installer and signed Windows update files on the latest release.
 
 Tap the gear on Home to open Settings. Choose your scan paper size, manage automatic updates or check for updates now.
+
+In 1.4.1 tap Add text and tap the page to type directly. Choose Edit text and tap a supported standard-font text line to change it. The tool stays active until switched. Drag to move a zoomed page. Use two fingers to move the page while drawing or highlighting.

@@ -100,7 +100,7 @@ public final class Main extends Activity {
     }
     void reset(){
         root.removeAllViews();if(status.getParent()!=null)((ViewGroup)status.getParent()).removeView(status);
-        status.setText("");entry=null;
+        status.setText("");entry=null;editing=null;unedited=null;
     }
     void home(boolean intro){
         copyName="MH-copy.pdf";reset();currentFile=null;data=null;dirty=false;page=count=0;past.clear();future.clear();paper=null;stage=null;
@@ -235,18 +235,22 @@ public final class Main extends Activity {
             case "Compress":compress();return;
             case "Rotate":modify(()->{try(PDDocument d=PDDocument.load(data)){
                 PDPage p=d.getPage(page);p.setRotation((p.getRotation()+90)%360);return Pdf.save(d);}});return;
-            case "Edit text":edit();return;
+
             case "Table":Tables.choose(this);return;
-            default:tool=m;tools();status.setText(m.equals("Add text")?"Tap anywhere on the page to type":m.equals("Sign")?"Tap the page to place a signature":m.equals("Comment")?"Tap the page to add a comment":"");
+            default:tool=m;tools();status.setText(m.equals("Edit text")?"Tap a text line to edit":m.equals("Add text")?"Tap anywhere on the page to type":m.equals("Sign")?"Tap the page to place a signature":m.equals("Comment")?"Tap the page to add a comment":"");
         }
     }
     void more(){finishTyping(()->new Workspace(this).tools());}
     static Bitmap renderPage(Context c,byte[] bytes,int n,int edge)throws IOException{
+        return renderPage(c,bytes,n,edge,null);
+    }
+    static Bitmap renderPage(Context c,byte[] bytes,int n,int edge,int[] dimensions)throws IOException{
         File f=File.createTempFile("render",".pdf",c.getCacheDir());
         try{
             try(FileOutputStream out=new FileOutputStream(f)){out.write(bytes);}
             try(ParcelFileDescriptor fd=ParcelFileDescriptor.open(f,ParcelFileDescriptor.MODE_READ_ONLY);
                 PdfRenderer renderer=new PdfRenderer(fd);PdfRenderer.Page p=renderer.openPage(n)){
+                if(dimensions!=null)dimensions[0]=p.getWidth();
                 float scale=(float)edge/Math.max(p.getWidth(),p.getHeight());
                 Bitmap b=Bitmap.createBitmap(Math.max(1,Math.round(p.getWidth()*scale)),Math.max(1,Math.round(p.getHeight()*scale)),Bitmap.Config.ARGB_8888);
                 b.eraseColor(Color.WHITE);p.render(b,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);return b;
@@ -256,7 +260,9 @@ public final class Main extends Activity {
     void render(){render(null);}
     void render(Runnable after){
         design.state();counter.setText((page+1)+" / "+count);
-        work("Loading…",()->renderPage(this,data,page,2100),image->{
+        int[] width=new int[1];
+        work("Loading…",()->renderPage(this,data,page,2100,width),image->{
+            paper.points=width[0];
             paper.bitmap=image;paper.fit();
             if(currentFile!=null&&!dirty)new Recent(this).position(currentFile,page);
             if(after!=null)after.run();
@@ -293,30 +299,43 @@ public final class Main extends Activity {
     }
     public void onBackPressed(){if(busy)return;if(entry!=null)discard();else if(data!=null)leave();else super.onBackPressed();}
     protected void onDestroy(){if(studio!=null)studio.dialog.dismiss();updates.stop();executor.shutdownNow();super.onDestroy();}
+    TextHit.Run editing;
+    Bitmap unedited;
     void discard(){
-        if(entry!=null)stage.removeView(entry);entry=null;options.removeAllViews();design.state();
+        if(editing!=null){paper.bitmap=unedited;unedited=null;editing=null;}
+        if(entry!=null)stage.removeView(entry);entry=null;paper.invalidate();options.removeAllViews();design.state();
     }
     void type(float x,float y,float[] pos){
-        origin=pos;entry=new EditText(this);entry.setHint("Type here");entry.setTextColor(INK);entry.setHintTextColor(0xff66728a);
-        entry.setBackground(bg(0xfaffffff,3));entry.setPadding(dp(3),0,dp(3),0);entry.setMaxLines(5);
+        origin=pos;
+        entry=new EditText(this);
+        entry.setBackground(null);entry.setPadding(0,0,0,0);
+        entry.setTextColor(INK);entry.setIncludeFontPadding(false);
+        entry.setMinWidth(dp(4));entry.setMinimumWidth(dp(4));entry.setMinimumHeight(0);
+        entry.setGravity(Gravity.TOP|Gravity.LEFT);entry.setMaxLines(5);
+        entry.setHorizontallyScrolling(true);
         entry.setFilters(new InputFilter[]{new InputFilter.LengthFilter(600)});
-        FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(match,wrap);
-        p.leftMargin=Math.max(0,Math.min((int)x,stage.getWidth()-dp(84)));p.topMargin=Math.max(0,Math.min((int)y,stage.getHeight()-dp(55)));
-        stage.addView(entry,p);entry.requestFocus();style();design.state();
-        stage.addOnLayoutChangeListener(new View.OnLayoutChangeListener(){
-            public void onLayoutChange(View v,int l,int t,int r,int b,int ol,int ot,int or,int ob){
-                if(entry==null||entry.getLayoutParams()!=p){v.removeOnLayoutChangeListener(this);return;}
-                int top=Math.max(0,Math.min((int)y,b-t-entry.getHeight()));
-                if(top!=p.topMargin){p.topMargin=top;entry.setLayoutParams(p);}
-            }
-        });
-        fill(options,button("Font",false,this::styles));fill(options,button("Cancel",false,this::discard));
+        stage.addView(entry,new FrameLayout.LayoutParams(wrap,wrap));
+        entry.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(v==entry)placeCaret();});
+        entry.requestFocus();style();design.state();
+        if(editing==null)fill(options,button("Font",false,this::styles));fill(options,button("Cancel",false,this::discard));
         fill(options,button("Done",true,()->finishTyping(null)));
         entry.post(()->{if(entry!=null)getSystemService(android.view.inputmethod.InputMethodManager.class).showSoftInput(entry,0);});
     }
+    void placeCaret(){
+        if(entry==null||paper.points<=0||paper.rect.isEmpty())return;
+        RectF r=paper.rect;
+        float pixels=(editing==null?size:editing.size)*r.width()/paper.points;
+        if(Math.abs(entry.getTextSize()-pixels)>.01f){
+            entry.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,pixels);
+            entry.setLineSpacing(pixels*1.3f-entry.getPaint().getFontMetricsInt(null),1f);
+        }
+        float x=r.left+r.width()*origin[0],y=r.top+r.height()*origin[1];
+        entry.setX(editing==null?Math.min(x,r.right-entry.getWidth()):x);
+        entry.setY(y+pixels-entry.getBaseline());
+    }
     void style(){
         entry.setTypeface(Typeface.create(new String[]{"sans-serif","serif","monospace"}[face],flags&3));
-        entry.setTextSize(Math.min(42,Math.max(15,size)));
+        placeCaret();
         entry.setPaintFlags((entry.getPaintFlags()&~(Paint.UNDERLINE_TEXT_FLAG|Paint.STRIKE_THRU_TEXT_FLAG))|
           ((flags&4)>0?Paint.UNDERLINE_TEXT_FLAG:0)|((flags&8)>0?Paint.STRIKE_THRU_TEXT_FLAG:0));
     }
@@ -333,6 +352,15 @@ public final class Main extends Activity {
         }).setNegativeButton("Cancel",null).show();
     }
     void finishTyping(Runnable after){
+        if(editing!=null){
+            TextHit.Run run=editing;
+            String next=entry.getText().toString();
+            if(next.equals(run.text)){discard();if(after!=null)after.run();return;}
+            work("Updating text…",()->{
+                try(PDDocument d=PDDocument.load(data)){run.replace(d,page,next);return Pdf.save(d);}
+            },bytes->commitText(bytes,after));
+            return;
+        }
         if(entry==null||entry.getText().length()==0){discard();if(after!=null)after.run();return;}
         String text=entry.getText().toString();
         Paint paint=new Paint(entry.getPaint());paint.setTextSize(size*3);paint.setColor(INK);
@@ -347,21 +375,41 @@ public final class Main extends Activity {
                 for(int i=0;i<rows.length;i++)c.drawText(rows[i],4,3.3f*size+i*4.5f*size,paint);
             }
             return Pdf.mark(data,page,Collections.singletonList(origin),text,face,flags,size,false,fallback);
-        },b->{discard();apply(b,page,after);});
+        },b->commitText(b,after));
     }
-    void edit(){
+    void commitText(byte[] bytes,Runnable after)throws Exception{
+        float zoom=paper.zoom,dx=paper.dx,dy=paper.dy;
+        discard();
+        apply(bytes,page,()->{
+            paper.zoom=zoom;paper.dx=dx;paper.dy=dy;paper.invalidate();
+            if(after!=null)after.run();
+        });
+    }
+    void editAt(float[] pt){
+        float tolerance=dp(9)/paper.rect.width();
         work("Reading text…",()->{
-            try(PDDocument d=PDDocument.load(data)){return Pdf.strings(d.getPage(page),-1,null,d);}
-        },labels->{
-            if(labels.isEmpty()){info("No supported text on this page. Scans need OCR.");return;}
-            new AlertDialog.Builder(this).setTitle("Choose text to edit").setItems(labels.toArray(new String[0]),(dlg,k)->{
-                EditText field=new EditText(this);field.setSingleLine();field.setText(labels.get(k));field.selectAll();
-                new AlertDialog.Builder(this).setTitle("Edit text").setView(field).setNegativeButton("Cancel",null)
-                .setPositiveButton("Apply",(dialog,i)->{
-                    String next=field.getText().toString();
-                    modify(()->{try(PDDocument d=PDDocument.load(data)){Pdf.strings(d.getPage(page),k,next,d);return Pdf.save(d);}});
-                }).show();
-            }).show();
+            try(PDDocument d=PDDocument.load(data)){
+                TextHit.Run run=TextHit.at(d,page,pt,tolerance);
+                if(run!=null){
+                    run.replace(d,page,"");
+                    run.preview=renderPage(this,Pdf.save(d),page,2100);
+                }
+                return run;
+            }
+        },run->{
+            if(run==null){status.setText("Tap selectable text. Scans need OCR.");return;}
+            editing=run;unedited=paper.bitmap;paper.bitmap=run.preview;paper.invalidate();
+            type(0,0,new float[]{run.box.left,run.box.top});
+            entry.setSingleLine(true);
+            entry.setFilters(new InputFilter[]{new InputFilter.LengthFilter(Math.max(600,run.text.length()))});
+            entry.setTextColor(run.color);
+            entry.setTypeface(Typeface.create(run.font.startsWith("Times")?"serif":run.font.startsWith("Courier")?"monospace":"sans-serif",
+                (run.font.contains("Bold")?1:0)|(run.font.contains("Italic")||run.font.contains("Oblique")?2:0)));
+            entry.setPaintFlags(entry.getPaintFlags()&~(Paint.UNDERLINE_TEXT_FLAG|Paint.STRIKE_THRU_TEXT_FLAG));
+            entry.setText(run.text);entry.setSelectAllOnFocus(false);
+            float dx=(pt[0]-run.box.left)*paper.rect.width();
+            int offset=entry.getPaint().breakText(run.text,true,Math.max(0,dx),null);
+            entry.setSelection(Math.min(offset,run.text.length()));placeCaret();
         });
     }
     void compress(){
@@ -380,7 +428,10 @@ public final class Main extends Activity {
         }).show();
     }
     final class Paper extends View {
-        Bitmap bitmap;float zoom=1,dx,dy,lastX,lastY;boolean multi;
+        int points;
+        Bitmap bitmap;float zoom=1,dx,dy,lastX,lastY;
+        boolean multi,dragging;
+        final int slop=ViewConfiguration.get(Main.this).getScaledTouchSlop();
         RectF rect=new RectF();Paint paint=new Paint(3);ArrayList<float[]> path=new ArrayList<>();
         ScaleGestureDetector scale=new ScaleGestureDetector(Main.this,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
             public boolean onScale(ScaleGestureDetector d){
@@ -397,6 +448,13 @@ public final class Main extends Activity {
             float w=bitmap.getWidth()*ratio,h=bitmap.getHeight()*ratio;
             dx=clamp(dx,Math.max(0,(w-getWidth())/2));dy=clamp(dy,Math.max(0,(h-getHeight())/2));
             rect.set(0,0,w,h);rect.offset((getWidth()-w)/2+dx,(getHeight()-h)/2+dy);
+            if(entry!=null){
+                float x=rect.left+w*origin[0],y=rect.top+h*origin[1];
+                float bottom=Math.max(0,getHeight()-Math.max(entry.getHeight(),size*w/points)-dp(4));
+                rect.offset(Math.max(0,Math.min(x,getWidth()-entry.getWidth()))-x,
+                    Math.max(0,Math.min(y,bottom))-y);
+                placeCaret();
+            }
             paint.setColor(0x18091e41);c.drawRect(rect.left,rect.top+dp(3),rect.right,rect.bottom+dp(3),paint);
             paint.setColor(Color.WHITE);c.drawBitmap(bitmap,null,rect,paint);
             if(path.size()>1){
@@ -411,15 +469,40 @@ public final class Main extends Activity {
         public boolean onTouchEvent(MotionEvent e){
             if(bitmap==null||busy)return true;
             int act=e.getActionMasked();float x=e.getX(),y=e.getY();
-            if(act==0){lastX=x;lastY=y;multi=false;path.clear();}
+            if(act==MotionEvent.ACTION_DOWN){
+                lastX=x;lastY=y;multi=false;dragging=false;path.clear();
+            }
+            int fingers=e.getPointerCount();
+            if(fingers>1){
+                // Translate the old focal point before scaling around the new one.
+                float cx=0,cy=0;
+                int skip=act==MotionEvent.ACTION_POINTER_UP?e.getActionIndex():-1;
+                for(int i=0;i<fingers;i++)if(i!=skip){cx+=e.getX(i);cy+=e.getY(i);}
+                int count=skip<0?fingers:fingers-1;
+                cx/=count;cy/=count;
+                if(multi&&act==MotionEvent.ACTION_MOVE){dx+=cx-lastX;dy+=cy-lastY;}
+                lastX=cx;lastY=cy;multi=true;path.clear();invalidate();
+            }
             scale.onTouchEvent(e);
-            if(e.getPointerCount()>1){multi=true;path.clear();invalidate();}
-            if(multi)return true;
+            if(act==MotionEvent.ACTION_CANCEL){path.clear();invalidate();return true;}
+            if(fingers>1)return true;
+            boolean ink=tool.equals("Draw")||tool.equals("Highlight");
+            if(multi||!ink){
+                if(act==MotionEvent.ACTION_MOVE||act==MotionEvent.ACTION_UP){
+                    if(!multi&&!dragging&&Math.hypot(x-lastX,y-lastY)<=slop){
+                        if(act==MotionEvent.ACTION_MOVE)return true;
+                    }else{
+                        dragging=true;
+                        dx+=x-lastX;dy+=y-lastY;lastX=x;lastY=y;invalidate();return true;
+                    }
+                }
+                if(multi||dragging)return true;
+            }
             float[] pt={(x-rect.left)/rect.width(),(y-rect.top)/rect.height()};
-            if(tool.equals("View")&&act==2){dx+=x-lastX;dy+=y-lastY;invalidate();}
             if(rect.contains(x,y)){
                 if(tool.equals("Comment")&&act==1)Notes.add(Main.this,pt);
                 if(tool.equals("Sign")&&act==1)Notes.pad(Main.this,pt);
+                if(tool.equals("Edit text")&&act==1)finishTyping(()->editAt(pt));
                 if(tool.equals("Add text")&&act==1)finishTyping(()->type(x,y,pt));
                 if((tool.equals("Draw")||tool.equals("Highlight"))&&(act==0||act==2)){path.add(pt);invalidate();}
             }

@@ -53,6 +53,102 @@ public final class Checks extends Instrumentation {
         }
         throw new AssertionError("operation timed out");
     }
+    void touch(Main m,int action,float... xy){
+        int n=xy.length/2;
+        android.view.MotionEvent.PointerProperties[] props=new android.view.MotionEvent.PointerProperties[n];
+        android.view.MotionEvent.PointerCoords[] points=new android.view.MotionEvent.PointerCoords[n];
+        for(int i=0;i<n;i++){
+            props[i]=new android.view.MotionEvent.PointerProperties();props[i].id=i;
+            props[i].toolType=android.view.MotionEvent.TOOL_TYPE_FINGER;
+            points[i]=new android.view.MotionEvent.PointerCoords();
+            points[i].x=xy[i*2];points[i].y=xy[i*2+1];points[i].pressure=1;points[i].size=1;
+        }
+        android.view.MotionEvent e=android.view.MotionEvent.obtain(0,android.os.SystemClock.uptimeMillis(),action,n,props,points,0,0,1,1,0,0,android.view.InputDevice.SOURCE_TOUCHSCREEN,0);
+        try{m.paper.dispatchTouchEvent(e);}finally{e.recycle();}
+    }
+    void panChecks(Main m)throws Exception{
+        runOnMainSync(()->{
+            m.select("Add text");m.paper.zoom=3;m.paper.invalidate();
+        });
+        waitForIdleSync();Thread.sleep(200);
+        runOnMainSync(()->{
+            float x=m.paper.getWidth()/2f,y=m.paper.getHeight()/2f;
+            touch(m,0,x,y);touch(m,2,x+90,y-60);touch(m,1,x+90,y-60);
+            require(m.entry==null&&m.paper.dx==90&&m.paper.dy==-60,"One finger drag must pan without placing text");
+            m.select("Draw");
+            touch(m,0,x-150,y);touch(m,261,x-150,y,x+150,y);
+            touch(m,2,x-210,y+40,x+90,y+40);
+            touch(m,262,x-210,y+40,x+90,y+40);touch(m,1,x-210,y+40);
+            require(m.paper.dx==30&&m.paper.dy==-20&&m.paper.zoom==3,"Two fingers must translate at constant zoom");
+            require(m.past.isEmpty()&&m.paper.path.isEmpty(),"Pan added ink");
+            touch(m,0,x-150,y);touch(m,261,x-150,y,x+150,y);
+            touch(m,2,x-190,y,x+190,y);touch(m,2,x-240,y,x+240,y);
+            touch(m,2,x-290,y,x+290,y);touch(m,262,x-290,y,x+290,y);touch(m,1,x-290,y);
+            require(m.paper.zoom>3&&m.paper.zoom<=5,"Pinch must still zoom");
+            m.select("View");m.paper.fit();
+        });
+        idle(m);
+    }
+    void directEdit(Main m)throws Exception{
+        runOnMainSync(()->find(m.root,"Edit text").performClick());idle(m);
+        require(m.tool.equals("Edit text")&&m.entry==null,"Edit mode must wait for page tap");
+        for(int pass=0;pass<2;pass++){
+            Thread.sleep(350);
+            runOnMainSync(()->{
+                RectF r=m.paper.rect;
+                float x=r.left+r.width()*60/595,y=r.top+r.height()*151/842;
+                touch(m,0,x,y);touch(m,1,x,y);
+            });idle(m);
+            require(m.entry!=null&&m.entry.getText().toString().equals(pass==0?"Revised heading":"Inline heading"),"Hit correct text run");
+            if(pass==0){
+                runOnMainSync(()->m.entry.setText("Inline heading"));
+                if(virtualCamera)captureUI(m,"android-edit");
+                runOnMainSync(()->find(m.root,"Done").performClick());idle(m);
+            }else{
+                runOnMainSync(()->{m.entry.setText("Discard this");find(m.root,"Cancel").performClick();});idle(m);
+            }
+            require(m.tool.equals("Edit text")&&m.entry==null,"Keep Edit text active");
+        }
+        try(PDDocument d=PDDocument.load(m.data)){
+            List<String> labels=Pdf.strings(d.getPage(0),-1,null,d);
+            require(labels.get(1).equals("Inline heading")&&labels.get(0).equals("MH PDF Editor"),"Edit only the tapped run");
+        }
+        runOnMainSync(()->m.travel(m.past,m.future));idle(m);
+    }
+    void inlineTyping(Main m)throws Exception{
+        runOnMainSync(()->{
+            m.select("Add text");
+            m.paper.zoom=1.5f;m.paper.invalidate();
+        });
+        waitForIdleSync();Thread.sleep(300);
+        runOnMainSync(()->{
+            RectF page=m.paper.rect;
+            float x=page.left+page.width()*.35f,y=page.top+page.height()*.55f;
+            for(int action:new int[]{0,1}){
+                android.view.MotionEvent event=android.view.MotionEvent.obtain(0,10,action,x,y,0);
+                m.paper.dispatchTouchEvent(event);event.recycle();
+            }
+            require(m.entry!=null&&m.entry.hasFocus(),"Tap must focus inline caret");
+            require(m.entry.getBackground()==null&&m.entry.getHint()==null,"No white box or placeholder");
+            m.entry.setText("Direct sample");
+        });
+        waitForIdleSync();Thread.sleep(700);
+        runOnMainSync(()->{
+            RectF page=m.paper.rect;
+            require(Math.abs(m.entry.getX()-(page.left+page.width()*.35f))<2,"Text detached horizontally");
+            require(Math.abs(m.entry.getY()+m.entry.getBaseline()-(page.top+page.height()*.55f+m.entry.getTextSize()))<3,"Baseline detached");
+            require(m.entry.getWidth()<page.width()*.6f,"Field must not cover the page");
+        });
+        if(virtualCamera)captureUI(m,"android-inline");
+        runOnMainSync(()->find(m.root,"Done").performClick());idle(m);
+        require(m.paper.zoom==1.5f&&m.tool.equals("Add text"),"Keep tool and zoom after typing");
+        try(PDDocument d=PDDocument.load(m.data)){
+            require(Pdf.strings(d.getPage(0),-1,null,d).contains("Direct sample"),"Inline text missing");
+        }
+        runOnMainSync(()->m.travel(m.past,m.future));idle(m);
+        runOnMainSync(()->{m.type(50,60,new float[]{.3f,.4f});m.entry.setText("Cancel sample");m.discard();});
+        require(m.past.isEmpty()&&m.entry==null,"Cancel must discard without history");
+    }
     void settings(Main m)throws Exception{
         android.view.View gear=m.root.findViewWithTag("settings");
         require(gear!=null&&gear.getContentDescription().toString().equals("Settings"),"Settings gear missing");
@@ -341,6 +437,16 @@ public final class Checks extends Instrumentation {
             runOnMainSync(()->{try{m.open(first,false);}catch(Exception e){throw new RuntimeException(e);}});idle(m);
             require(m.paper.bitmap!=null,"page render");
             require(!m.updates.canStart(),"Update interrupted document");
+            directEdit(m);
+            require(Arrays.equals(first,m.data),"Direct edit undo");
+            runOnMainSync(()->m.editAt(new float[]{.1f,.18f}));idle(m);
+            require(m.editing!=null&&m.unedited!=null,"Edit preview must be active");
+            runOnMainSync(()->m.home(false));idle(m);
+            require(m.entry==null&&m.editing==null&&m.unedited==null,"Old line leaked into next document");
+            runOnMainSync(()->{try{m.open(first,false);}catch(Exception e){throw new RuntimeException(e);}});idle(m);
+            panChecks(m);
+            inlineTyping(m);
+            require(Arrays.equals(first,m.data),"Inline undo changed document");
             runOnMainSync(()->{m.select("Add text");m.type(64,200,new float[]{.1f,.52f});m.entry.setText("Added label");m.flags=15;m.finishTyping(null);});idle(m);
             require(m.past.size()==1&&m.tool.equals("Add text"),"repeat text");
             runOnMainSync(()->m.travel(m.past,m.future));idle(m);
