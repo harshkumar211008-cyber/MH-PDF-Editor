@@ -80,19 +80,21 @@ public final class Main extends Activity {
         info(t instanceof OutOfMemoryError?"Try a smaller document.":t.getMessage()==null?"Cannot process this file.":t.getMessage());
     }
     AppUpdate updates;
+    Converters converters;
+    final Design design=new Design(this);
     protected void onResume(){super.onResume();updates.resume();}
     protected void onPause(){updates.pause();super.onPause();}
     public void onCreate(Bundle b){
         super.onCreate(b);PDFBoxResourceLoader.init(getApplicationContext());
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        root=col();root.setBackgroundColor(0xfffffaf8);setContentView(root);
+        root=col();root.setBackgroundColor(Design.PAGE);getWindow().setStatusBarColor(Design.PAGE);getWindow().setNavigationBarColor(WHITE);setContentView(root);
         root.setOnApplyWindowInsetsListener((v,i)->{
             if(Build.VERSION.SDK_INT>=30){
                 Insets a=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
                 v.setPadding(a.left,a.top,a.right,a.bottom);
             }return i;
         });
-        updates=new AppUpdate(this);status=label("",13,false);home(b==null);
+        converters=new Converters(this);updates=new AppUpdate(this);status=label("",13,false);home(b==null);
     }
     void reset(){
         root.removeAllViews();if(status.getParent()!=null)((ViewGroup)status.getParent()).removeView(status);
@@ -101,19 +103,16 @@ public final class Main extends Activity {
     void home(boolean intro){
         reset();currentFile=null;data=null;dirty=false;page=count=0;past.clear();future.clear();paper=null;stage=null;
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
-        LinearLayout box=col();box.setGravity(Gravity.CENTER_HORIZONTAL);box.setPadding(dp(22),dp(18),dp(22),dp(18));
-        box.addView(new Brand(this,intro),dp(238),dp(84));
-        box.addView(label("Your workspace",24,true));box.addView(status);
-        tile(box,"Open PDF",true,()->pick(OPEN));
-        LinearLayout choices=row();fill(choices,button("New PDF",false,()->new Workspace(this).create()));
-        fill(choices,button("Scan to PDF",false,this::camera));
-        choices.setPadding(0,dp(10),0,dp(6));box.addView(choices);
-        LinearLayout imports=row();fill(imports,button("Photo to PDF",false,()->pick(PHOTO)));
-        fill(imports,button("Merge PDFs",false,()->pick(MERGE)));box.addView(imports);
+        LinearLayout box=col();box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.setPadding(dp(16),dp(10),dp(16),dp(18));
+        design.header(box,scroll,intro);
+        box.addView(status,match,wrap);
+        converters.home(box);
         new Recent(this).show(box);
-        tile(box,"Try a sample",false,()->create(true));
-        box.addView(label("MH PDF Editor 1.2.0 · On-device editing",12,false));
-        updates.controls(box);
+        design.vertical(box,10);
+        Button sample=design.card("Try a sample",R.drawable.mh_play,Design.BLUE,()->create(true));
+        box.addView(sample,match,wrap);
+        design.updateArea(box);
         scroll.addView(box);root.addView(scroll,match,match);
         if(intro&&android.animation.ValueAnimator.areAnimatorsEnabled()){
             for(int i=1;i<box.getChildCount();i++){
@@ -140,12 +139,13 @@ public final class Main extends Activity {
         try(InputStream in=getContentResolver().openInputStream(uri);ByteArrayOutputStream b=new ByteArrayOutputStream()){
             if(in==null)throw new IOException("File unavailable. Use Open PDF to select it again.");
             byte[] buf=new byte[32768];int n;
-            while((n=in.read(buf))!=-1){if(b.size()+n>50000000)throw new IOException("Choose a PDF under 50 MB.");b.write(buf,0,n);}
+            while((n=in.read(buf))!=-1){if(b.size()+n>50000000)throw new IOException("Choose a file under 50 MB.");b.write(buf,0,n);}
             return b.toByteArray();
         }
     }
     protected void onActivityResult(int id,int code,Intent result){
         super.onActivityResult(id,code,result);
+        if(id>=Converters.IMAGE&&id<=Converters.SAVE){converters.result(id,code,result);return;}
         if(id==CAMERA)revokeUriPermission(Capture.URI,3);
         if(code!=RESULT_OK)return;
         Uri uri=result==null?null:result.getData();
@@ -196,25 +196,22 @@ public final class Main extends Activity {
         int n=pageCount(bytes);if(n==0)throw new IOException("No pages.");
         reset();currentFile=null;count=n;data=bytes;dirty=changed;page=Math.max(0,Math.min(start,n-1));tool="View";
         past.clear();future.clear();revision=nextRevision=0;savedRevision=changed?-1:0;
-        LinearLayout top=row();top.setBackgroundColor(WHITE);
-        top.addView(button("Close",false,this::leave));
-        fill(top,button("Undo",false,()->travel(past,future)));fill(top,button("Redo",false,()->travel(future,past)));
-        top.addView(button("Save copy",true,()->finishTyping(this::save)));root.addView(top);
+        design.top();
         stage=new FrameLayout(this);stage.setBackgroundColor(0xffe5e8ef);
         paper=new Paper();stage.addView(paper,match,match);root.addView(stage,new LinearLayout.LayoutParams(match,0,1));
         root.addView(status,match,wrap);
         options=row();root.addView(options);
-        LinearLayout pager=row();pager.addView(button("‹",false,()->go(-1)));counter=button("",false,()->finishTyping(()->new Workspace(this).jump(false)));counter.setPadding(0,0,0,0);fill(pager,counter);
-        pager.addView(button("›",false,()->go(1)));pager.addView(button("Fit",false,()->paper.fit()));
-        pager.addView(button("Print",false,()->finishTyping(()->Printing.choose(this))));
-        pager.addView(button("All tools",true,this::more));root.addView(pager);
-        HorizontalScrollView scroll=new HorizontalScrollView(this);toolbar=row();scroll.addView(toolbar);root.addView(scroll);
+        design.pager();
+        HorizontalScrollView scroll=new HorizontalScrollView(this);
+        scroll.setBackgroundColor(WHITE);scroll.setHorizontalScrollBarEnabled(false);
+        toolbar=row();toolbar.setPadding(dp(6),dp(5),dp(6),dp(6));scroll.addView(toolbar);
+        root.addView(scroll,match,wrap);
         tools();render();
     }
     void tools(){
         toolbar.removeAllViews();
         for(String mode:new String[]{"View","Add text","Edit text","Draw","Highlight","Sign","Comment","Table","Scan","Compress","Rotate"}){
-            toolbar.addView(button(mode,mode.equals(tool),()->finishTyping(()->select(mode))));
+            toolbar.addView(design.tool(mode));
         }
     }
     void select(String m){
@@ -243,7 +240,7 @@ public final class Main extends Activity {
     }
     void render(){render(null);}
     void render(Runnable after){
-        counter.setText((page+1)+" / "+count);
+        design.state();counter.setText((page+1)+" / "+count);
         work("Loading…",()->renderPage(this,data,page,2100),image->{
             paper.bitmap=image;paper.fit();
             if(currentFile!=null&&!dirty)new Recent(this).position(currentFile,page);
@@ -282,7 +279,7 @@ public final class Main extends Activity {
     public void onBackPressed(){if(busy)return;if(entry!=null)discard();else if(data!=null)leave();else super.onBackPressed();}
     protected void onDestroy(){updates.stop();executor.shutdownNow();super.onDestroy();}
     void discard(){
-        if(entry!=null)stage.removeView(entry);entry=null;options.removeAllViews();
+        if(entry!=null)stage.removeView(entry);entry=null;options.removeAllViews();design.state();
     }
     void type(float x,float y,float[] pos){
         origin=pos;entry=new EditText(this);entry.setHint("Type here");entry.setTextColor(INK);entry.setHintTextColor(0xff66728a);
@@ -290,7 +287,7 @@ public final class Main extends Activity {
         entry.setFilters(new InputFilter[]{new InputFilter.LengthFilter(600)});
         FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(match,wrap);
         p.leftMargin=Math.max(0,Math.min((int)x,stage.getWidth()-dp(84)));p.topMargin=Math.max(0,Math.min((int)y,stage.getHeight()-dp(55)));
-        stage.addView(entry,p);entry.requestFocus();style();
+        stage.addView(entry,p);entry.requestFocus();style();design.state();
         stage.addOnLayoutChangeListener(new View.OnLayoutChangeListener(){
             public void onLayoutChange(View v,int l,int t,int r,int b,int ol,int ot,int or,int ob){
                 if(entry==null||entry.getLayoutParams()!=p){v.removeOnLayoutChangeListener(this);return;}
@@ -381,10 +378,11 @@ public final class Main extends Activity {
         float clamp(float v,float limit){return Math.min(limit,Math.max(-limit,v));}
         protected void onDraw(Canvas c){
             if(bitmap==null)return;
-            float ratio=zoom*Math.min((getWidth()-dp(14f))/(float)bitmap.getWidth(),(getHeight()-dp(14f))/(float)bitmap.getHeight());
+            float ratio=zoom*Math.min((getWidth()-dp(24f))/(float)bitmap.getWidth(),(getHeight()-dp(24f))/(float)bitmap.getHeight());
             float w=bitmap.getWidth()*ratio,h=bitmap.getHeight()*ratio;
             dx=clamp(dx,Math.max(0,(w-getWidth())/2));dy=clamp(dy,Math.max(0,(h-getHeight())/2));
             rect.set(0,0,w,h);rect.offset((getWidth()-w)/2+dx,(getHeight()-h)/2+dy);
+            paint.setColor(0x18091e41);c.drawRect(rect.left,rect.top+dp(3),rect.right,rect.bottom+dp(3),paint);
             paint.setColor(Color.WHITE);c.drawBitmap(bitmap,null,rect,paint);
             if(path.size()>1){
                 boolean mark=tool.equals("Highlight");paint.setColor(mark?0x66ffca00:0xff1e3788);

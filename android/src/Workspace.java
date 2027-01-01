@@ -92,14 +92,19 @@ final class Workspace {
         group(menu,box,"Pages","Move","Duplicate","Rotate","Delete","Scan","Add photo page");
         group(menu,box,"Output","Compress","Print","Direct USB print","Save copy");
         menu.show();
+        android.view.Window window=menu.getWindow();
+        if(window!=null){
+            window.setGravity(Gravity.BOTTOM);window.setBackgroundDrawable(m.bg(Design.PAGE,22));
+            window.setLayout(m.match,Math.min((int)(m.getResources().getDisplayMetrics().heightPixels*.84),m.dp(760)));
+        }
     }
     void group(AlertDialog menu,LinearLayout box,String title,String... items){
         TextView heading=m.label(title,15,true);heading.setTextColor(Main.RED);heading.setGravity(Gravity.START);
         heading.setPadding(0,m.dp(12),0,m.dp(4));box.addView(heading);
         LinearLayout row=null;
         for(int i=0;i<items.length;i++){
-            if(i%2==0){row=m.row();box.addView(row);}
-            String name=items[i];m.fill(row,m.button(name,false,()->{menu.dismiss();run(name);}));
+            if(i%2==0){row=m.row();row.setPadding(0,0,0,m.dp(6));box.addView(row);}else m.design.space(row,7);
+            String name=items[i];m.fill(row,m.design.card(name,m.design.symbol(name),name.equals("Delete")?Main.RED:Design.GRAY,()->{menu.dismiss();run(name);}));
         }
     }
     void run(String name){

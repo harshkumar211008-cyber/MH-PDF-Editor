@@ -2,6 +2,16 @@
 
 A native Java app for Android 8.0 and newer. PDF editing works offline. The updater uses internet access to fetch release information and APKs from GitHub. It sends no PDFs or file names. Use Open PDF or Try a sample to start. Use Save copy before closing the app. The operating system may reclaim unsaved work.
 
+## Convert & resize on the home screen
+
+- Image KB / MB exports JPEG, PNG or WebP. Enter a maximum in decimal KB or MB. Large pictures may be downsampled and JPEG uses a white background. The result screen shows bytes before saving.
+- PDF KB / MB recompresses eligible pictures. It preserves the PDF and text, refuses digitally signed or locked files, and warns if the result still exceeds your limit.
+- Documents to PDF accepts DOCX, XLSX, PPTX, ODT, ODS, ODP, UTF-8 or UTF-16 text, Markdown, CSV, TSV and HTML. This is a text reflow onto A4 pages. It does not run macros, retrieve external pictures, calculate formulas or reproduce original styling, images, charts or slide designs. Review the preview before saving. Older binary DOC, XLS and PPT are unsupported. Images can also be combined into one PDF in picker order.
+- PDF to files exports selectable text to DOCX, XLSX, TXT, Markdown, CSV or HTML. Spreadsheet columns are estimated from whitespace. Scans need a text layer for these outputs. PowerPoint uses a picture per slide. JPEG, PNG and WebP exports of multiple pages are bundled in ZIP.
+- Input reads are limited to 50 MB. Picture exports support up to 100 pages, document text up to 300 generated pages and photo collections up to 30 images. Save copies to new locations.
+
+## Editing
+
 * Recent lists up to 12 opened PDFs and saved copies. Android must allow persistent read access. Tap × to forget a single file or Clear list to remove all links. Files remain at their original locations. Reopen older files once to list them. Reopening resumes at the last viewed page of the saved document, or the last available page if the file has become shorter. Recent does not recover unsaved changes.
 * New PDF offers A4, Letter, Legal, A3 and custom sizes in inches or millimetres, portrait or landscape, 1–200 pages, three paper colours and plain, grid or ruled backgrounds.
 * Tap the page counter to jump. All tools → Find text lists matching pages with optional case sensitivity. It requires a text layer.
@@ -13,7 +23,7 @@ A native Java app for Android 8.0 and newer. PDF editing works offline. The upda
 * Scan to PDF captures a page. Adjust the four corners and choose a filter. All tools → Scan appends a page. A4 is the default, with Letter available.
 * Print uses Android printing or sends monochrome PCL 5e or PostScript jobs to compatible USB host printers. Choose your printer language carefully. USB OTG and hardware support are required.
 * Compression targets a maximum size. Some files cannot reach the limit while preserving text and page geometry. Saving changes may invalidate signatures.
-* Install 1.2.0 once over the old version. Automatic updates are on by default. The home screen checks at most once every six hours after a successful check. Check for updates checks immediately. Android may ask you to allow installs from this app or confirm the update. Turn Automatic updates off to stop scheduled checks.
+* Install 1.3.0 over versions older than 1.2.0 to enable updates. Automatic updates are on by default. The home screen checks at most once every six hours after a successful check. Check for updates checks immediately. Android may ask you to allow installs from this app or confirm the update. Turn Automatic updates off to stop scheduled checks.
 
 ## Build
 

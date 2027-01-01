@@ -131,14 +131,22 @@ final class Pdf {
                         if(!resources.isImageXObject(k))continue;
                         PDImageXObject im=(PDImageXObject)resources.getXObject(k);
                         COSStream stream=im.getCOSObject();
-                        if(im.isStencil()||stream.containsKey(COSName.SMASK)||stream.containsKey(COSName.MASK)||
+                        if(im.isStencil()||stream.containsKey(COSName.MASK)||
                             im.getWidth()*(long)im.getHeight()>12000000||!done.add(stream))continue;
-                        Bitmap b=im.getImage();if(b==null)continue;
+                        // Decode just the color plane. Keep the original soft mask as a
+                        // separate PDF resource so transparent pixels stay transparent.
+                        Bitmap b=im.getOpaqueImage();if(b==null)continue;
                         float scale=(float)Math.pow(.75,i);
                         Bitmap small=Bitmap.createScaledBitmap(b,Math.max(1,(int)(b.getWidth()*scale)),Math.max(1,(int)(b.getHeight()*scale)),true);
-                        PDImageXObject photo=JPEGFactory.createFromImage(d,small,.85f-i*.13f);
-                        if(photo.getCOSObject().getLength()<stream.getLength())resources.put(k,photo);
-                        if(small!=b)small.recycle();
+                        try{
+                            byte[] jpeg=Conversion.encode(small,"jpg",85-i*13);
+                            if(jpeg.length<stream.getLength()){
+                                PDImageXObject photo=JPEGFactory.createFromByteArray(d,jpeg);
+                                if(stream.containsKey(COSName.SMASK))
+                                    photo.getCOSObject().setItem(COSName.SMASK,stream.getItem(COSName.SMASK));
+                                resources.put(k,photo);
+                            }
+                        }finally{if(small!=b)small.recycle();b.recycle();}
                     }
                 }
                 byte[] out=save(d);if(out.length<best.length)best=out;

@@ -84,6 +84,22 @@ jobs:
             timeout 40 adb shell uiautomator dump /sdcard/home.xml
             adb shell cat /sdcard/home.xml > /tmp/home.xml
             grep -q 'Open PDF' /tmp/home.xml || { adb logcat -d -s AndroidRuntime:E; exit 1; }
+            if [ "$variant" = release ]; then
+              adb exec-out screencap -p > /tmp/android-converters.png
+              grep -q 'Documents to PDF' /tmp/home.xml
+              grep -q 'PDF to files' /tmp/home.xml
+              python3 - <<'PY'
+          import re, subprocess, xml.etree.ElementTree as ET
+          item=next(n for n in ET.parse('/tmp/home.xml').iter('node') if n.get('text')=='Try a sample')
+          l,t,r,b=map(int,re.findall(r'\d+',item.get('bounds')))
+          subprocess.run(['adb','shell','input','tap',str((l+r)//2),str((t+b)//2)],check=True)
+          PY
+              sleep 4
+              adb exec-out screencap -p > /tmp/android-workspace.png
+              adb shell uiautomator dump /sdcard/workspace.xml
+              adb shell cat /sdcard/workspace.xml > /tmp/workspace.xml
+              grep -q 'All tools' /tmp/workspace.xml
+            fi
             adb shell am force-stop com.mh.pdfeditor
           done
           timeout 180 adb shell am instrument -w com.mh.pdfeditor/.Checks | tee /tmp/results

@@ -45,13 +45,14 @@ public final class Checks extends Instrumentation {
         try{new AppUpdate.Release(meta.put("tag","../bad"));throw new AssertionError("Invalid tag");}
         catch(java.io.IOException expected){require(expected.getMessage()!=null,"Missing tag error");}
         java.io.File own=new java.io.File(m.getApplicationInfo().sourceDir);
-        AppUpdate.verify(m,own,4,3);
-        try{AppUpdate.verify(m,own,5,4);throw new AssertionError("Wrong version accepted");}
+        int code=(int)AppUpdate.version(m.getPackageManager().getPackageInfo(m.getPackageName(),0));
+        AppUpdate.verify(m,own,code,code-1);
+        try{AppUpdate.verify(m,own,code+1,code);throw new AssertionError("Wrong version accepted");}
         catch(java.io.IOException expected){require(expected.getMessage()!=null,"Missing version error");}
         android.content.pm.PackageInstaller pi=m.getPackageManager().getPackageInstaller();
         byte[] ownBytes=java.nio.file.Files.readAllBytes(own.toPath());
         AppUpdate.Release installed=new AppUpdate.Release(new JSONObject().put("tag","v6.36.4")
-            .put("versionCode",4).put("size",ownBytes.length).put("sha256",AppUpdate.digest(ownBytes)));
+            .put("versionCode",code).put("size",ownBytes.length).put("sha256",AppUpdate.digest(ownBytes)));
         int sessionId=pi.createSession(AppUpdate.params(m,installed.size));
         try(android.content.pm.PackageInstaller.Session session=pi.openSession(sessionId)){
             AppUpdate.stage(session,own,installed);
@@ -74,6 +75,107 @@ public final class Checks extends Instrumentation {
         require(calls.get()==2,"Automatic check or six-hour limit failed");
         runOnMainSync(()->m.updates.prefs.edit().putBoolean("auto",false).apply());
         runOnMainSync(()->{m.busy=true;require(!m.updates.canStart(),"Update interrupted work");m.busy=false;});
+    }
+    byte[] archive(String... parts)throws Exception{
+        java.io.ByteArrayOutputStream stream=new java.io.ByteArrayOutputStream();
+        try(java.util.zip.ZipOutputStream z=new java.util.zip.ZipOutputStream(stream)){
+            for(int i=0;i<parts.length;i+=2)OfficeOut.add(z,parts[i],parts[i+1]);
+        }
+        return stream.toByteArray();
+    }
+    void importChecks(Main m)throws Exception{
+        String slide="<p:sld xmlns:p='urn:p' xmlns:a='urn:a'><a:p><a:r><a:t>Example slide ";
+        String tail="</a:t></a:r></a:p></p:sld>";
+        byte[] deck=archive("ppt/slides/slide10.xml",slide+"10"+tail,"ppt/slides/slide2.xml",slide+"2"+tail);
+        byte[] output=Conversion.document(m,deck,"pptx");
+        require(m.pageCount(output)==2&&Pages.find(output,"Example slide 2",true).equals(Arrays.asList(0)),"Slide order");
+        byte[] sheet=archive("xl/sharedStrings.xml","<sst><si><t>Invoice</t></si></sst>",
+            "xl/worksheets/sheet1.xml","<worksheet><row><c r='A1' t='s'><v>0</v></c><c r='C1'><v>900</v></c></row></worksheet>");
+        require(OfficeIn.text(sheet,"xlsx").contains("Invoice\t\t900"),"Spreadsheet shared strings and gaps");
+        for(String ext:new String[]{"odt","ods","odp"}){
+            byte[] data=archive("content.xml","<doc xmlns:text='urn:t'><text:p>Invoice &amp; items</text:p></doc>");
+            require(OfficeIn.text(data,ext).contains("Invoice & items"),"OpenDocument "+ext);
+        }
+        java.io.File file=java.io.File.createTempFile("photo",".jpg",m.getCacheDir());
+        try{
+            Bitmap image=Bitmap.createBitmap(320,230,Bitmap.Config.ARGB_8888);image.eraseColor(Color.YELLOW);
+            try(java.io.FileOutputStream out=new java.io.FileOutputStream(file)){out.write(Conversion.encode(image,"jpg",92));}
+            image.recycle();
+            android.net.Uri uri=android.net.Uri.fromFile(file);
+            require(m.pageCount(Conversion.photos(m,Arrays.asList(uri,uri)))==2,"Two photos to PDF");
+            long before=file.length();
+            runOnMainSync(()->{
+                m.converters.inputs.add(uri);m.converters.pending=new byte[]{5};
+                require(!m.updates.canStart(),"Update while saving conversion");
+                m.converters.save(uri);
+            });
+            require(file.length()==before,"Original image overwritten");
+            runOnMainSync(()->{
+                m.converters.pending=new byte[]{5};
+                m.converters.result(Converters.SAVE,Activity.RESULT_CANCELED,null);
+                require(m.converters.pending==null&&m.converters.inputs.isEmpty(),"Save cancellation");
+            });
+        }finally{if(!file.delete())throw new java.io.IOException("Synthetic photo cleanup");}
+    }
+    void converters(Main m,byte[] pdf)throws Exception{
+        for(String name:new String[]{"Image KB / MB","PDF KB / MB","Documents to PDF","PDF to files"})
+            require(find(m.root,name)!=null,"Missing home action "+name);
+        for(String title:new String[]{"Open PDF","New PDF","Scan to PDF","Photo to PDF","Merge PDFs","Image KB / MB","PDF KB / MB","Documents to PDF","PDF to files"}){
+            android.widget.Button b=(android.widget.Button)find(m.root,title);
+            require(b!=null&&b.getHeight()>=m.dp(48),title+" touch target");
+            require(b.getCompoundDrawables()[0]!=null||b.getCompoundDrawables()[1]!=null,title+" icon");
+        }
+        require(Converters.limit("0.25",true)==250000&&Converters.limit("200",false)==200000,"Decimal limits");
+        for(String invalid:new String[]{"0","-2","","NaN","Infinity"}){
+            try{Converters.limit(invalid,true);throw new AssertionError("Invalid limit");}
+            catch(IllegalArgumentException expected){require(expected.getMessage()!=null,"Target error");}
+        }
+        Bitmap image=Bitmap.createBitmap(640,480,Bitmap.Config.ARGB_8888);
+        Random random=new Random(27);
+        int[] row=new int[640];
+        for(int y=0;y<480;y++){
+            for(int x=0;x<640;x++)row[x]=random.nextInt()|0xff000000;
+            image.setPixels(row,0,640,0,y,640,1);
+        }
+        for(String ext:new String[]{"jpg","png","webp"}){
+            byte[] photo=Conversion.image(image,ext,45000);
+            Bitmap decoded=BitmapFactory.decodeByteArray(photo,0,photo.length);
+            require(photo.length<=45000&&decoded!=null&&decoded.getWidth()>decoded.getHeight(),ext+" limits");
+            decoded.recycle();
+        }
+        byte[] noisy=Pdf.photo(pdf,image,false);
+        image.recycle();
+        byte[] compact=Conversion.shrink(noisy,120000);
+        require(compact.length<=120000,"PDF size "+noisy.length+" to "+compact.length);
+        try(PDDocument d=PDDocument.load(compact)){
+            PDResources resources=d.getPage(1).getResources();
+            com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject picture=(com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject)resources.getXObject(resources.getXObjectNames().iterator().next());
+            require(picture.getSoftMask()!=null,"Soft mask lost");
+            require(d.getNumberOfPages()==2&&Pages.find(compact,"Revised",false).size()==1,"PDF compression preserved text and pages");
+        }
+        for(String ext:new String[]{"docx","xlsx","txt","html","md","csv"}){
+            byte[] converted=Conversion.export(m,pdf,ext);
+            byte[] imported=Conversion.document(m,converted,ext);
+            require(!Pages.find(imported,"Revised",false).isEmpty(),"Roundtrip "+ext);
+        }
+        for(String ext:new String[]{"jpg","png","webp"}){
+            byte[] exported=Conversion.export(m,pdf,ext);
+            require(BitmapFactory.decodeByteArray(exported,0,exported.length)!=null,"Export "+ext);
+        }
+        byte[] slides=Conversion.export(m,compact,"pptx");
+        require(OfficeIn.parts(slides).containsKey("ppt/slides/slide2.xml"),"Missing slide");
+        byte[] pictures=Conversion.export(m,compact,"png");
+        try(java.util.zip.ZipInputStream z=new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(pictures))){
+            require(z.getNextEntry()!=null&&z.getNextEntry()!=null&&z.getNextEntry()==null,"All page images");
+        }
+        String longText="Sample text\n";
+        StringBuilder story=new StringBuilder();
+        for(int i=0;i<180;i++)story.append(longText);
+        require(m.pageCount(Conversion.document(m,story.toString().getBytes("UTF-8"),"txt"))>=3,"Text pagination");
+        try{Conversion.document(m,new byte[]{1,2,3},"docx");throw new AssertionError("Corrupt DOCX");}
+        catch(java.io.IOException expected){require(expected.getMessage()!=null,"Invalid document error");}
+        try{Conversion.export(m,Pages.blank(600,800,1,0,0),"docx");throw new AssertionError("Empty export");}
+        catch(java.io.IOException expected){require(expected.getMessage()!=null,"Image-only warning");}
     }
     public void onStart(){
         Bundle result=new Bundle();
@@ -133,7 +235,13 @@ public final class Checks extends Instrumentation {
                 require(find(m.root,"Open PDF")!=null&&find(m.root,"New PDF")!=null,"Home actions");
                 runOnMainSync(()->find(m.root,"Fixture.pdf").performClick());idle(m);
                 require(Arrays.equals(m.data,sample)&&m.paper.bitmap!=null,"Reopen from Recent");
+                require(m.stage.getHeight()>m.root.getHeight()/3,"Toolbar covered the page");
                 require(find(m.root,"All tools")!=null,"All tools unavailable");
+                require(find(m.root,"Edit text")!=null&&find(m.root,"Save copy")!=null,"Editor shortcuts");
+                runOnMainSync(()->find(m.root,"Add text").performClick());idle(m);
+                require(m.tool.equals("Add text")&&find(m.root,"Add text").isSelected(),"Active tool");
+                runOnMainSync(()->find(m.root,"View").performClick());idle(m);
+                require(m.tool.equals("View"),"View restored");
                 runOnMainSync(()->new Workspace(m).run("Duplicate"));idle(m);
                 require(m.count==2&&m.page==1,"Duplicate via tools");
                 runOnMainSync(()->m.travel(m.past,m.future));idle(m);
@@ -156,6 +264,8 @@ public final class Checks extends Instrumentation {
                 runOnMainSync(()->find(m.root,"Clear list").performClick());idle(m);
                 require(temp.isFile()&&new Recent(m).items.isEmpty(),"Clear list keeps files");
             }finally{if(!temp.delete())throw new java.io.IOException("Temporary fixture cleanup");}
+            converters(m,sample);
+            importChecks(m);
             byte[] first=sample;
             runOnMainSync(()->{try{m.open(first,false);}catch(Exception e){throw new RuntimeException(e);}});idle(m);
             require(m.paper.bitmap!=null,"page render");

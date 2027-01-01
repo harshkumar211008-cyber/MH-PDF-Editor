@@ -73,18 +73,24 @@ final class Recent {
     }
     void show(LinearLayout box){
         LinearLayout header=m.row();
-        TextView title=m.label("Recent",20,true);title.setGravity(Gravity.START);
+        TextView title=m.label("Recent",17,true);title.setGravity(Gravity.START);
         m.fill(header,title);
         if(!items.isEmpty())header.addView(m.button("Clear list",false,()->{
             clear();m.home(false);m.info("List cleared. Your files are unchanged.");
         }));
         header.setPadding(0,m.dp(18),0,m.dp(6));box.addView(header);
-        if(items.isEmpty())box.addView(m.label("PDFs you open or save on this device will appear here.",14,false));
+        if(items.isEmpty()){
+            TextView empty=m.label("Your opened and saved PDFs will appear here.",13,false);
+            empty.setTextColor(Design.GRAY);empty.setGravity(Gravity.START);
+            box.addView(empty,m.match,m.wrap);
+        }
         for(Item item:items){
             LinearLayout row=m.row();
             Button file=m.button(item.name,false,()->m.work("Opening…",()->m.read(item.uri),b->{
                 m.open(b,false,item.page);m.currentFile=item.uri;record(item.uri,item.name);
             }));
+            file.setCompoundDrawables(m.design.glyph(R.drawable.mh_filetext,Main.RED,20),null,null,null);
+            file.setCompoundDrawablePadding(m.dp(10));
             file.setSingleLine();file.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
             file.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);m.fill(row,file);
             Button forget=m.button("×",false,()->{release(item);items.remove(item);store();m.home(false);});
