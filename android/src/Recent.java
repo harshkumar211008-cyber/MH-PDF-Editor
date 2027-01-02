@@ -96,7 +96,7 @@ final class Recent {
         for(Item item:items){
             LinearLayout row=m.row();row.setBackground(m.bg(m.design.night?Design.PANEL:Main.WHITE,14));
             Button file=m.button(item.name,false,()->m.work("Opening…",()->m.read(item.uri),b->{
-                m.open(b,false,item.page);m.currentFile=item.uri;record(item.uri,item.name);
+                m.open(b,false,item.page);m.design.filename.setText(item.name);m.currentFile=item.uri;record(item.uri,item.name);
             }));
             file.setCompoundDrawables(m.design.glyph(R.drawable.mh_filetext,Main.RED,20),null,null,null);
             file.setCompoundDrawablePadding(m.dp(10));

@@ -104,7 +104,7 @@ public final class Main extends Activity {
     }
     void reset(){
         root.removeAllViews();if(status.getParent()!=null)((ViewGroup)status.getParent()).removeView(status);
-        status.setText("");mark=null;entry=null;editing=null;unedited=null;label=null;labels.clear();
+        status.setPadding(0,0,0,0);status.setText("");mark=null;entry=null;editing=null;unedited=null;label=null;labels.clear();
     }
     void home(boolean intro){
         copyName="MH-copy.pdf";reset();currentFile=null;data=null;dirty=false;page=count=0;past.clear();future.clear();paper=null;stage=null;
@@ -125,7 +125,7 @@ public final class Main extends Activity {
             }
         }
     }
-    void create(boolean sample){work("Creating…",()->Pdf.create(sample),b->open(b,true));}
+    void create(boolean sample){work("Creating…",()->Pdf.create(sample),b->{open(b,true);design.filename.setText(sample?"Sample PDF":"New PDF");});}
     void pick(int request){
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
         i.setType(request==PHOTO?"image/*":"application/pdf");i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,request==MERGE||(request==PHOTO&&(studio==null||studio.available()>1)));
@@ -173,11 +173,11 @@ public final class Main extends Activity {
         }
         if(id==SAVE&&uri!=null){
             work("Saving copy…",()->{try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException("Choose a different save location.");out.write(data);}return new Recent(this).name(uri);},
-                name->{currentFile=null;savedRevision=revision;dirty=false;info("Copy saved");new Recent(this).remember(uri,name);});
+                name->{currentFile=null;savedRevision=revision;dirty=false;design.filename.setText(name);design.state();info("Copy saved");new Recent(this).remember(uri,name);});
         }else if((id==OPEN||id==MARK)&&uri!=null){
             Recent recent=new Recent(this);
             work("Opening…",()->new AbstractMap.SimpleEntry<>(read(uri),recent.name(uri)),pair->{
-                open(pair.getKey(),false,recent.pageOf(uri));recent.remember(uri,pair.getValue());
+                open(pair.getKey(),false,recent.pageOf(uri));design.filename.setText(pair.getValue());recent.remember(uri,pair.getValue());
                 if(id==MARK)new Workspace(this).watermark();
             });
         }
@@ -227,27 +227,26 @@ public final class Main extends Activity {
         root.addView(status,match,wrap);
         options=row();root.addView(options);
         design.pager();
-        HorizontalScrollView scroll=new HorizontalScrollView(this);
-        scroll.setBackgroundColor(WHITE);scroll.setHorizontalScrollBarEnabled(false);
-        toolbar=row();toolbar.setPadding(dp(6),dp(5),dp(6),dp(6));scroll.addView(toolbar);
-        root.addView(scroll,match,wrap);
+        toolbar=row();toolbar.setBackgroundColor(WHITE);
+        toolbar.setPadding(dp(5),dp(5),dp(5),dp(6));root.addView(toolbar,match,wrap);
+        status.setTextColor(Design.GRAY);status.setPadding(dp(6),dp(4),dp(6),dp(4));
+        options.setBackgroundColor(WHITE);
         tools();render();
     }
     void tools(){
         toolbar.removeAllViews();
-        for(String mode:new String[]{"View","Add text","Edit text","Draw","Highlight","Sign","Comment","Table","Scan","Compress","Rotate"}){
-            Button b=design.tool(mode);toolbar.addView(b);
-            if(b.isSelected())b.post(()->{
-                if(b.getParent()==toolbar)b.requestRectangleOnScreen(new Rect(0,0,b.getWidth(),b.getHeight()),true);
-            });
-        }
+        String markup=tool.equals("Highlight")||tool.equals("Comment")?tool:"Draw";
+        for(String mode:new String[]{"View","Add text","Edit text",markup,"Sign"})
+            fill(toolbar,design.tool(mode));
     }
     SignatureMark mark;
     void signatureOptions(){
         options.removeAllViews();
         if(!tool.equals("Sign"))return;
         status.setText("Choose a signature or tap one to move it");
-        fill(options,button("Draw signature",false,()->Notes.pad(this,new float[]{.5f,.5f})));
+        Button draw=button("Draw signature",false,()->Notes.pad(this,new float[]{.5f,.5f}));
+        draw.setCompoundDrawables(design.glyph(R.drawable.mh_signature,RED,20),null,null,null);
+        fill(options,draw);
         fill(options,button("From image",true,()->startActivityForResult(
             new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE),SIGN_IMAGE)));
     }
@@ -272,7 +271,7 @@ public final class Main extends Activity {
                 PDPage p=d.getPage(page);p.setRotation((p.getRotation()+90)%360);return Pdf.save(d);}});return;
 
             case "Table":Tables.choose(this);return;
-            default:tool=m;tools();signatureOptions();if(m.equals("Sign"))return;status.setText(m.equals("Edit text")?"Tap a text line to edit":m.equals("Add text")?"Tap a blank spot to type or a label to revise it":m.equals("Sign")?"Tap the page to place a signature":m.equals("Comment")?"Tap the page to add a comment":"");
+            default:tool=m;tools();signatureOptions();if(m.equals("Sign"))return;status.setText(m.equals("Edit text")?"Tap a text line to edit":m.equals("Add text")?"Tap a blank spot to type or a label to revise it":m.equals("Comment")?"Tap the page to add a comment":"");
         }
     }
     void more(){finishTyping(()->new Workspace(this).tools());}

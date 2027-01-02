@@ -316,6 +316,7 @@ public final class Checks extends Instrumentation {
             touch(m,0,x,y);touch(m,2,x+r.width()*.12f,y+r.height()*.18f);touch(m,1,x+r.width()*.12f,y+r.height()*.18f);
             find(m.root,"+").performClick();
         });idle(m);
+        require(m.toolbar.getVisibility()==android.view.View.GONE,"Keep space for signing");
         RectF destination=new RectF(m.mark.bounds);
         require(destination.centerY()>.6f&&destination.centerX()>.57f&&destination.width()>.30f,"Move and enlarge preview");
         require(Arrays.equals(m.data,original)&&m.past.isEmpty(),"No change before applying");
@@ -609,6 +610,11 @@ public final class Checks extends Instrumentation {
                 require(Arrays.equals(m.data,sample)&&m.paper.bitmap!=null,"Reopen from Recent");
                 require(m.stage.getHeight()>m.root.getHeight()/3,"Toolbar covered the page");
                 require(find(m.root,"All tools")!=null,"All tools unavailable");
+                require(m.design.filename.getText().toString().equals("Fixture.pdf"),"Document name in editor");
+                for(String name:new String[]{"View","Add text","Edit text","Draw","Sign"}){
+                    Rect screen=new Rect();android.view.View b=find(m.root,name);
+                    require(b!=null&&b.getGlobalVisibleRect(screen)&&screen.width()==b.getWidth(),"Dock clipped "+name);
+                }
                 toolSearch(m);
                 require(find(m.root,"Edit text")!=null&&find(m.root,"Save copy")!=null,"Editor shortcuts");
                 runOnMainSync(()->find(m.root,"Add text").performClick());idle(m);

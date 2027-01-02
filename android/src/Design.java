@@ -101,7 +101,7 @@ final class Design {
         // Keep one set of controls so pending checks update the visible status.
         LinearLayout controls=updatesCard;
         home.removeView(controls);content.addView(controls,m.match,m.wrap);
-        TextView version=m.label("MH PDF Editor 1.5.1",13,false);
+        TextView version=m.label("MH PDF Editor 1.5.2-preview",13,false);
         version.setTextColor(GRAY);content.addView(version,m.match,m.wrap);
         ScrollView scroll=new ScrollView(m);scroll.addView(content);
         settings=new android.app.AlertDialog.Builder(m).setTitle("Settings").setView(scroll)
@@ -202,43 +202,70 @@ final class Design {
         vertical(box,18);
         LinearLayout card=m.col();card.setPadding(m.dp(12),m.dp(4),m.dp(12),m.dp(12));
         card.setBackground(m.bg(night?PANEL:WHITE,18));m.updates.controls(card);updatesCard=card;box.addView(card);
-        TextView version=m.label("MH PDF Editor 1.5.1  ·  On-device editing",12,false);
+        TextView version=m.label("MH PDF Editor 1.5.2-preview  ·  On-device editing",12,false);
         version.setTextColor(night?MUTED:GRAY);version.setPadding(0,m.dp(14),0,m.dp(8));box.addView(version);
     }
-    Button undo,redo,previous,next;
+    Button undo,redo,previous,next,save;
+    TextView filename,activity;
+    LinearLayout navigation;
+    Button topIcon(int id,String name,Runnable action){
+        Button b=icon(id,name,action);
+        b.setCompoundDrawables(null,glyph(id,WHITE,21),null,null);
+        return b;
+    }
     void top(){
-        LinearLayout bar=m.row();bar.setPadding(m.dp(4),m.dp(6),m.dp(10),m.dp(6));bar.setBackgroundColor(WHITE);
-        bar.addView(icon(R.drawable.mh_arrowleft,"Close PDF",m::leave));
-        undo=icon(R.drawable.mh_undo2,"Undo",()->m.travel(m.past,m.future));
-        redo=icon(R.drawable.mh_redo2,"Redo",()->m.travel(m.future,m.past));
-        bar.addView(undo);bar.addView(redo);bar.addView(new View(m),new LinearLayout.LayoutParams(0,1,1));
-        bar.addView(icon(R.drawable.mh_search,"Find text",()->m.finishTyping(()->new Workspace(m).find())));
-        space(bar,4);Button save=m.button("Save copy",true,()->m.finishTyping(m::save));
-        compact(save,14);save.setPadding(m.dp(14),m.dp(7),m.dp(14),m.dp(7));bar.addView(save);
-        m.root.addView(bar,m.match,m.wrap);
+        Window window=m.getWindow();
+        window.getDecorView().setSystemUiVisibility(window.getDecorView().getSystemUiVisibility()&~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        window.setStatusBarColor(INK);
+        LinearLayout bar=m.row();bar.setPadding(0,m.dp(6),m.dp(10),m.dp(6));bar.setBackgroundColor(INK);
+        bar.addView(topIcon(R.drawable.mh_arrowleft,"Close PDF",m::leave));
+        LinearLayout title=m.col();m.fill(bar,title);
+        filename=m.label("New PDF",15,true);filename.setTextColor(WHITE);filename.setGravity(Gravity.START);
+        filename.setSingleLine();filename.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        title.addView(filename,m.match,m.wrap);
+        activity=m.label("",11,false);activity.setGravity(Gravity.START);activity.setTextColor(0xffc5d0e3);
+        activity.setSingleLine();activity.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        title.addView(activity,m.match,m.wrap);
+        undo=topIcon(R.drawable.mh_undo2,"Undo",()->m.travel(m.past,m.future));
+        redo=topIcon(R.drawable.mh_redo2,"Redo",()->m.travel(m.future,m.past));
+        bar.addView(undo);bar.addView(redo);space(bar,4);
+        save=m.button("Save copy",true,()->m.finishTyping(m::save));
+        compact(save,13);save.setPadding(m.dp(12),m.dp(6),m.dp(12),m.dp(6));
+        bar.addView(save);m.root.addView(bar,m.match,m.wrap);
     }
     void pager(){
-        LinearLayout bar=m.row();bar.setBackgroundColor(WHITE);
-        bar.setPadding(m.dp(4),m.dp(2),m.dp(8),m.dp(2));
+        LinearLayout bar=m.row();navigation=bar;bar.setBackgroundColor(WHITE);
+        bar.setPadding(0,m.dp(3),m.dp(6),m.dp(3));
         previous=icon(R.drawable.mh_chevronleft,"Previous page",()->m.go(-1));
         next=icon(R.drawable.mh_chevronright,"Next page",()->m.go(1));
         bar.addView(previous);
         Button counter=m.button("",false,()->m.finishTyping(()->new Workspace(m).jump(false)));
-        compact(counter,14);counter.setTooltipText("Go to page");m.counter=counter;
+        compact(counter,13);counter.setTooltipText("Go to page");m.counter=counter;
         m.fill(bar,counter);bar.addView(next);
-        bar.addView(icon(R.drawable.mh_maximize,"Fit page",()->m.paper.fit()));
-        bar.addView(icon(R.drawable.mh_printer,"Print",()->m.finishTyping(()->Printing.choose(m))));
+        for(Button b:new Button[]{icon(R.drawable.mh_search,"Find text",()->m.finishTyping(()->new Workspace(m).find())),
+            icon(R.drawable.mh_maximize,"Fit page",()->m.paper.fit()),
+            icon(R.drawable.mh_printer,"Print",()->m.finishTyping(()->Printing.choose(m)))})
+            bar.addView(b,m.dp(m.getResources().getConfiguration().screenWidthDp<365?37:46),m.dp(48));
         Button all=m.button("All tools",false,m::more);compact(all,13);
-        all.setTextColor(WHITE);all.setPadding(m.dp(9),m.dp(6),m.dp(9),m.dp(6));
-        all.setCompoundDrawables(glyph(R.drawable.mh_grid2x2,WHITE,16),null,null,null);
-        background(all,INK,13,false);bar.addView(all);m.root.addView(bar,m.match,m.wrap);
+        all.setTextColor(RED);all.setPadding(m.dp(8),m.dp(6),m.dp(8),m.dp(6));
+        if(m.getResources().getConfiguration().screenWidthDp>=365)
+            all.setCompoundDrawables(glyph(R.drawable.mh_grid2x2,RED,16),null,null,null);
+        background(all,LIGHT,13,false);bar.addView(all);m.root.addView(bar,m.match,m.wrap);
         View divider=new View(m);divider.setBackgroundColor(LINE);m.root.addView(divider,m.match,m.dp(1));
     }
     void state(){
+        boolean placing=m.mark!=null;
+        boolean typing=m.entry!=null;
+        navigation.setVisibility(placing||typing?View.GONE:View.VISIBLE);
+        m.toolbar.setVisibility(placing?View.GONE:View.VISIBLE);
+        save.setEnabled(!placing);save.setAlpha(placing?.4f:1f);
+        activity.setText(placing?"Place signature":typing?"Typing":m.dirty?"Unsaved edits":"PDF document");
+        activity.setTextColor(m.dirty||typing||placing?0xffffc6c9:0xffc5d0e3);
         previous.setEnabled(m.page>0);next.setEnabled(m.page+1<m.count);
         previous.setAlpha(previous.isEnabled()?1f:.28f);next.setAlpha(next.isEnabled()?1f:.28f);
-        undo.setAlpha(m.past.isEmpty()&&m.entry==null?.35f:1f);
-        redo.setAlpha(m.future.isEmpty()?.35f:1f);
+        undo.setEnabled(!placing&&(!m.past.isEmpty()||typing));
+        redo.setEnabled(!placing&&!typing&&!m.future.isEmpty());
+        undo.setAlpha(undo.isEnabled()?1f:.35f);redo.setAlpha(redo.isEnabled()?1f:.35f);
     }
     int symbol(String name){
         switch(name){
@@ -273,7 +300,7 @@ final class Design {
         Button b=m.button(name,false,()->m.finishTyping(()->m.select(name)));compact(b,12);
         b.setSelected(active);b.setTextColor(active?WHITE:GRAY);
         b.setCompoundDrawables(null,glyph(symbol(name),active?WHITE:GRAY,22),null,null);
-        b.setPadding(m.dp(9),m.dp(9),m.dp(9),m.dp(9));b.setMinWidth(m.dp(68));
+        b.setPadding(m.dp(2),m.dp(8),m.dp(2),m.dp(8));b.setMinHeight(m.dp(64));
         background(b,active?RED:WHITE,14,false);
         return b;
     }
