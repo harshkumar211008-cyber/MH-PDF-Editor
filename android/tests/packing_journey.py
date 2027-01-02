@@ -102,7 +102,16 @@ def choose_document(title):
     except AssertionError:
         press("Show roots")
         press("Downloads")
-    press(title)
+    for attempt in range(3):
+        rows = tree()
+        if any(i.get("text") == "Save copy" for i in rows):
+            break
+        names = [i for i in rows if i.get("text") == title]
+        print("Document row", [i.attrib for i in names], flush=True)
+        if names:
+            x, y, r, b = map(int, re.findall(r"-?\d+", names[-1].get("bounds")))
+            tap(x+min(60,(r-x)/2), (y+b)/2)
+        time.sleep(1)
     node("Save copy")
 
 
