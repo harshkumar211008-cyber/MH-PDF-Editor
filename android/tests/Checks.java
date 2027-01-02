@@ -48,7 +48,11 @@ public final class Checks extends Instrumentation {
     void idle(Main activity)throws Exception{
         for(int i=0;i<200;i++){
             waitForIdleSync();
-            if(!activity.busy)return;
+            // A capture completion clears busy and queues its preview in the same UI callback.
+            // Sample only between callbacks, never halfway through that transition.
+            boolean[] ready={false};
+            runOnMainSync(()->ready[0]=!activity.busy);
+            if(ready[0]){waitForIdleSync();return;}
             Thread.sleep(100);
         }
         throw new AssertionError("operation timed out");
@@ -586,6 +590,7 @@ public final class Checks extends Instrumentation {
                     b.eraseColor(Color.DKGRAY);Paint pen=new Paint();pen.setColor(Color.WHITE);
                     new Canvas(b).drawRect(40,40,410,280,pen);return b;
                 },false));idle(m);
+                require(m.studio.pages.size()==side+1,"ID capture count after side "+(side+1));
             }
             runOnMainSync(()->find(m.studio.box,"Grayscale").performClick());idle(m);
             require(m.studio.pages.get(1).filter==4&&m.studio.pages.get(0).filter==1,"Per-page filters");
