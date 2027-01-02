@@ -113,6 +113,16 @@ final class Design {
     }
     Button hero(String name,boolean scan,Runnable action){
         Button b=new Button(m){
+            protected void onSizeChanged(int w,int h,int oldW,int oldH){
+                super.onSizeChanged(w,h,oldW,oldH);
+                if(w==oldW)return;
+                Drawable icon=glyph(scan?R.drawable.mh_scanline:R.drawable.mh_folderopen,WHITE,24);
+                LayerDrawable mark=new LayerDrawable(new Drawable[]{icon});
+                mark.setLayerGravity(0,Gravity.START|Gravity.TOP);
+                mark.setLayerSize(0,m.dp(24),m.dp(24));
+                mark.setBounds(0,0,Math.max(m.dp(24),w-getPaddingLeft()-getPaddingRight()),m.dp(24));
+                setCompoundDrawables(null,mark,null,null);
+            }
             final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
             protected void onDraw(Canvas c){
                 c.save();c.translate(getWidth()-m.dp(46),m.dp(33));
@@ -134,16 +144,12 @@ final class Design {
         b.setText(name);b.setAllCaps(false);b.setTextColor(WHITE);b.setTextSize(17);
         b.setTypeface(Typeface.DEFAULT_BOLD);b.setStateListAnimator(null);
         b.setGravity(Gravity.BOTTOM|Gravity.START);b.setMinHeight(m.dp(112));
-        b.setPadding(m.dp(15),m.dp(60),m.dp(8),m.dp(14));
+        b.setPadding(m.dp(15),m.dp(16),m.dp(8),m.dp(14));b.setCompoundDrawablePadding(m.dp(20));
         b.setOnClickListener(v->{if(!m.busy)action.run();});
-        Drawable icon=glyph(scan?R.drawable.mh_scanline:R.drawable.mh_folderopen,WHITE,24);
         GradientDrawable base=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
             scan?new int[]{0xff263951,0xff101c32}:new int[]{0xffed3548,0xffc41026});
         base.setCornerRadius(m.dp(20));
-        LayerDrawable layers=new LayerDrawable(new Drawable[]{base,icon});
-        layers.setLayerGravity(1,Gravity.TOP|Gravity.START);layers.setLayerSize(1,m.dp(24),m.dp(24));
-        layers.setLayerInset(1,m.dp(15),m.dp(16),0,0);
-        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff),layers,null));
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff),base,null));
         return b;
     }
     void updateArea(LinearLayout box){
