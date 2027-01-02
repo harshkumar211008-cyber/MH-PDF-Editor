@@ -229,7 +229,10 @@ public final class Checks extends Instrumentation {
             require(scan.pages.isEmpty()&&find(scan.box,"Undo")!=null,"Last page deletion must be reversible");
             for(int n=0;n<3;n++){runOnMainSync(()->find(scan.box,"Undo").performClick());idle(m);}
             require(scan.pages.size()==3&&scan.pages.get(1)==first,"Recover entire scan batch");
-            if(virtualCamera)captureUI(m,"android-batch");
+            if(virtualCamera){
+                Thread.sleep(3800); // Allow the intentional missing-photo toast to expire.
+                captureUI(m,"android-batch");
+            }
             runOnMainSync(()->{scan.quality=0;scan.fit=true;scan.finish();});idle(m);
             require(m.count==3&&!first.file.exists(),"Export and cache cleanup");
             try(PDDocument d=PDDocument.load(m.data)){

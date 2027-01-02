@@ -194,6 +194,9 @@ final class Studio {
                 return batch;
             }catch(Exception|OutOfMemoryError failure){
                 for(Sheet item:batch)item.dispose();
+                if(failure instanceof java.io.IOException||failure instanceof SecurityException)
+                    throw new java.io.IOException("Could not read photo "+(batch.size()+1)+" of "+selected.size()+
+                        ". No photos added. Check access or select another image.",failure);
                 throw failure;
             }
         },batch->{
