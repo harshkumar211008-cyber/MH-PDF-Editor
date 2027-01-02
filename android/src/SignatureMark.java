@@ -77,13 +77,15 @@ final class SignatureMark {
         float u=(x-page.left)/page.width(),v=(y-page.top)/page.height();
         if(action==MotionEvent.ACTION_DOWN){
             resize=Math.hypot(x-b.right,y-b.bottom)<Math.min(m.dp(22),b.width()*.38f);
-            offsetX=b.contains(x,y)?u-bounds.centerX():0;
+            offsetX=resize?u-bounds.right:b.contains(x,y)?u-bounds.centerX():0;
             offsetY=b.contains(x,y)?v-bounds.centerY():0;
         }
         if(resize){
-            float width=u-bounds.left;
-            float height=width*bounds.height()/bounds.width();
-            place(page,bounds.left+width/2,bounds.top+height/2,width);
+            float ratio=bounds.height()/bounds.width();
+            float limit=Math.min(1-bounds.left,(1-bounds.top)/ratio);
+            float width=Math.min(limit,Math.max(.06f,u-offsetX-bounds.left));
+            bounds.right=bounds.left+width;
+            bounds.bottom=bounds.top+width*ratio;
         }else place(page,u-offsetX,v-offsetY,bounds.width());
         m.paper.invalidate();
     }
