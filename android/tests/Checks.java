@@ -330,6 +330,9 @@ public final class Checks extends Instrumentation {
         catch(java.io.IOException expected){require(expected.getMessage()!=null,"Missing tag error");}
         java.io.File own=new java.io.File(m.getApplicationInfo().sourceDir);
         int code=(int)AppUpdate.version(m.getPackageManager().getPackageInfo(m.getPackageName(),0));
+        AppUpdate.Release stable=new AppUpdate.Release(new JSONObject().put("tag","v1.5.1")
+            .put("versionCode",10).put("size",bytes.length).put("sha256",sha));
+        require(code>=10&&stable.newer(9)&&!stable.newer(code),"Upgrade 1.5.0 and preview once");
         AppUpdate.verify(m,own,code,code-1);
         try{AppUpdate.verify(m,own,code+1,code);throw new AssertionError("Wrong version accepted");}
         catch(java.io.IOException expected){require(expected.getMessage()!=null,"Missing version error");}
