@@ -294,6 +294,106 @@ public final class Checks extends Instrumentation {
             if(virtualCamera&&!name.equals("Studio"))captureUI(m,"android-"+name.toLowerCase(java.util.Locale.ROOT));
         }
     }
+    // Instrument only the file chooser. Android delivers all taps to the live activity.
+    void finger(Main m,android.view.View view,float u,float v)throws Exception{
+        idle(m);Thread.sleep(350);
+        int[] xy=new int[2];
+        runOnMainSync(()->{
+            Rect r=new Rect();require(view!=null&&view.getGlobalVisibleRect(r),"Missing tap target");
+            if(view==m.paper){
+                view.getLocationOnScreen(xy);
+                xy[0]+=Math.round(m.paper.rect.left+u*m.paper.rect.width());
+                xy[1]+=Math.round(m.paper.rect.top+v*m.paper.rect.height());
+            }else{xy[0]=r.centerX();xy[1]=r.centerY();}
+            require(r.contains(xy[0],xy[1]),"Target outside visible bounds");
+        });
+        long start=SystemClock.uptimeMillis();
+        for(int action:new int[]{0,1}){
+            android.view.MotionEvent e=android.view.MotionEvent.obtain(start,SystemClock.uptimeMillis(),action,xy[0],xy[1],0);
+            e.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
+            sendPointerSync(e);e.recycle();Thread.sleep(65);
+        }
+        idle(m);
+    }
+    void press(Main m,String name)throws Exception{
+        finger(m,find(m.root,name),0,0);
+    }
+    void checkPair(byte[] bytes,String first,String second)throws Exception{
+        try(PDDocument doc=PDDocument.load(bytes)){
+            require(doc.getNumberOfPages()==1,"One packing page");
+            List<Label> labels=Label.read(doc.getPage(0));labels.sort(Comparator.comparingDouble(l->l.y));
+            require(labels.size()==2,"Expected two labels, got "+labels.size());
+            for(int n=0;n<2;n++){
+                Label item=labels.get(n);
+                require(item.text.equals(n==0?first:second),"Wrong row "+n+" value "+item.text);
+                require(Math.abs(item.x-.19f)<.005&&Math.abs(item.y-(n==0?.26f:.49f))<.005,"Label moved");
+                require(item.size==16&&item.flags==0&&item.face==0,"Label formatting");
+            }
+            List<String> text=Pdf.strings(doc.getPage(0),-1,null,doc);
+            require(text.size()==3&&text.contains("Packing list")&&text.contains(first)&&text.contains(second),"PDF text round trip");
+        }
+    }
+    void packing(Main m)throws Exception{
+        java.io.File source=java.io.File.createTempFile("packing-",".pdf",m.getCacheDir());
+        java.io.File copy=java.io.File.createTempFile("corrected-",".pdf",m.getCacheDir());
+        try{
+            byte[] original;
+            try(PDDocument doc=new PDDocument()){
+                PDPage page=new PDPage(com.tom_roush.pdfbox.pdmodel.common.PDRectangle.A4);doc.addPage(page);
+                try(PDPageContentStream out=new PDPageContentStream(doc,page)){
+                    Pdf.line(out,com.tom_roush.pdfbox.pdmodel.font.PDType1Font.HELVETICA_BOLD,23,65,762,"Packing list");
+                }
+                original=Pdf.save(doc);
+            }
+            java.nio.file.Files.write(source.toPath(),original);
+            new Recent(m).record(android.net.Uri.fromFile(source),"Packing list.pdf");
+            runOnMainSync(()->m.home(false));idle(m);
+            press(m,"Packing list.pdf");press(m,"Add text");
+            for(float y:new float[]{.26f,.49f}){
+                finger(m,m.paper,.19f,y);
+                require(m.entry!=null&&m.entry.hasFocus()&&m.entry.length()==0,"New label focus");
+                sendStringSync("Box 101");idle(m);
+                require(m.entry.getText().toString().equals("Box 101"),"Keyboard input");
+            }
+            press(m,"View");checkPair(m.data,"Box 101","Box 101");
+            byte[] before=m.data;
+            if(virtualCamera)captureUI(m,"android-packing-before");
+            press(m,"Edit text");finger(m,m.paper,.205f,.27f);
+            require(m.entry!=null&&m.entry.getText().toString().equals("Box 101"),"Return to first");
+            sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_MOVE_END);
+            sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DEL);sendStringSync("2");idle(m);
+            press(m,"View");checkPair(m.data,"Box 102","Box 101");
+            byte[] changed=m.data;
+            finger(m,m.design.undo,0,0);require(Arrays.equals(before,m.data),"Exact undo");
+            finger(m,m.design.redo,0,0);require(Arrays.equals(changed,m.data),"Exact redo");
+            IntentFilter filter=new IntentFilter(Intent.ACTION_CREATE_DOCUMENT);
+            filter.addCategory(Intent.CATEGORY_OPENABLE);filter.addDataType("application/pdf");
+            ActivityMonitor picker=addMonitor(filter,new ActivityResult(Activity.RESULT_OK,
+                new Intent().setData(android.net.Uri.fromFile(copy))),true);
+            try{
+                press(m,"Save copy");idle(m);
+                require(picker.getHits()==1,"Save copy chooser");
+            }finally{removeMonitor(picker);}
+            byte[] saved=java.nio.file.Files.readAllBytes(copy.toPath());
+            require(!m.dirty&&Arrays.equals(changed,saved),"Save copy bytes");
+            checkPair(saved,"Box 102","Box 101");
+            new Recent(m).record(android.net.Uri.fromFile(copy),"Corrected.pdf");
+            sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);idle(m);
+            press(m,"Corrected.pdf");checkPair(m.data,"Box 102","Box 101");
+            if(virtualCamera)captureUI(m,"android-packing-after");
+            press(m,"Add text");finger(m,m.paper,.205f,.5f);
+            require(m.entry!=null&&m.entry.getText().toString().equals("Box 101"),"Return to second");
+            sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_MOVE_END);sendStringSync(" B");
+            press(m,"Done");checkPair(m.data,"Box 102","Box 101 B");
+            if(virtualCamera)captureUI(m,"android-packing-final");
+            require(Arrays.equals(original,java.nio.file.Files.readAllBytes(source.toPath())),"Source modified");
+            require(Arrays.equals(saved,java.nio.file.Files.readAllBytes(copy.toPath())),"Unsaved edits changed copy");
+            runOnMainSync(()->m.home(false));idle(m);
+        }finally{
+            new Recent(m).clear();
+            require(source.delete()&&copy.delete(),"Generated PDF cleanup");
+        }
+    }
     void settings(Main m)throws Exception{
         android.view.View gear=m.root.findViewWithTag("settings");
         require(gear!=null&&gear.getContentDescription().toString().equals("Settings"),"Settings gear missing");
@@ -578,6 +678,7 @@ public final class Checks extends Instrumentation {
                 runOnMainSync(()->find(m.root,"Clear list").performClick());idle(m);
                 require(temp.isFile()&&new Recent(m).items.isEmpty(),"Clear list keeps files");
             }finally{if(!temp.delete())throw new java.io.IOException("Temporary fixture cleanup");}
+            packing(m);
             converters(m,sample);
             batchScan(m);
             if(virtualCamera)virtualScan(m);
