@@ -192,8 +192,21 @@ public final class Checks extends Instrumentation {
             require(scan.pages.size()==3&&scan.pages.get(1)==first,"Restore deleted scan");
             runOnMainSync(()->find(scan.box,"Original").performClick());idle(m);
             if(virtualCamera)captureUI(m,"android-batch");
-            runOnMainSync(scan::finish);idle(m);
+            runOnMainSync(()->{scan.quality=0;scan.fit=true;scan.finish();});idle(m);
             require(m.count==3&&!first.file.exists(),"Export and cache cleanup");
+            try(PDDocument d=PDDocument.load(m.data)){
+                for(PDPage page:d.getPages()){
+                    com.tom_roush.pdfbox.pdmodel.PDResources resources=page.getResources();
+                    com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject obj=
+                        (com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject)resources.getXObject(resources.getXObjectNames().iterator().next());
+                    require(obj.getWidth()==827,"Compact PDF dimensions");
+                }
+            }
+            Bitmap rendered=Main.renderPage(m,m.data,0,640);
+            int center=rendered.getPixel(rendered.getWidth()/2,rendered.getHeight()/2);
+            require(Color.blue(center)>Color.red(center)+80,"Reordered blue scan must be first");
+            require(Color.red(rendered.getPixel(3,3))>240,"Print margins");
+            rendered.recycle();
             runOnMainSync(()->m.home(false));idle(m);
         }finally{
             for(java.io.File f:images)if(f!=null&&!f.delete())throw new java.io.IOException("Fixture cleanup failed");

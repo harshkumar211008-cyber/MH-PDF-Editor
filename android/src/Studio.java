@@ -16,7 +16,9 @@ final class Studio {
     final ArrayList<Sheet> pages=new ArrayList<>();
     LinearLayout box;
     Lens lens;
-    int mode,index,replace=-1;
+    int mode,index,replace=-1,quality=2;
+    boolean fit;
+    static final String[] QUALITY={"Compact · 100 dpi","Balanced · 150 dpi","Print · 200 dpi"};
     TextView progress;
     boolean all,layout,auto=true,grid;
     String name=new java.text.SimpleDateFormat("'Scan' yyyy-MM-dd HH.mm",Locale.ROOT).format(new Date());
@@ -257,12 +259,16 @@ final class Studio {
         }
         if(available()>0)control(edits,"Import",true,()->m.pick(Main.PHOTO));
         ImageView preview=new ImageView(m);preview.setScaleType(ImageView.ScaleType.FIT_CENTER);center(preview);
-        preview.setContentDescription("Scan preview");
+        preview.setContentDescription("Tap to inspect scan. Swipe to change page.");
+        preview.setOnClickListener(v->{if(!m.busy)inspect(s);});
         preview.setOnTouchListener(new View.OnTouchListener(){
             float x;
             public boolean onTouch(View v,MotionEvent e){
                 if(e.getAction()==0)x=e.getX();
-                if(e.getAction()==1&&Math.abs(x-e.getX())>m.dp(52))move(x>e.getX()?1:-1);
+                if(e.getAction()==1){
+                    if(Math.abs(x-e.getX())>m.dp(52))move(x>e.getX()?1:-1);
+                    else v.performClick();
+                }
                 return true;
             }
         });
@@ -272,6 +278,7 @@ final class Studio {
         prev.setEnabled(index>0);prev.setAlpha(index>0?1:.35f);
         next.setEnabled(index+1<pages.size());next.setAlpha(next.isEnabled()?1:.35f);
         nav.addView(prev);m.fill(nav,label((index+1)+" / "+pages.size()));nav.addView(next);
+        action(nav,"Output",this::output);
         action(nav,mode==0?(m.letter?"Letter":"A4"):(layout?"Page":"A4 preview"),()->{
             if(mode==0)m.letter=!m.letter;else layout=!layout;review();
         });
@@ -309,7 +316,7 @@ final class Studio {
             .setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,i)->{
                 removeCurrent();
             }).show());
-        m.work("Preview…",()->new android.util.Pair<>(layout?Sheet.layout(pages,mode,650):s.render(650,m.letter,mode!=0),s.samples()),pair->{
+        m.work("Preview…",()->new android.util.Pair<>(preview(s,650),s.samples()),pair->{
             Bitmap b=pair.first;
             for(int i=0;i<filters.getChildCount();i++){
                 Button f=(Button)filters.getChildAt(i);
@@ -317,7 +324,34 @@ final class Studio {
                 d.setBounds(0,0,m.dp(58),m.dp(43));f.setCompoundDrawables(null,d,null,null);
                 f.setPadding(0,m.dp(4),0,0);
             }
-            preview.setImageBitmap(b);progress.setText(layout?"A4 · Print preview":FILTERS[s.filter]+"   ·   "+MODES[mode]);
+            preview.setImageBitmap(b);progress.setText(layout?"A4 · Print preview":FILTERS[s.filter]+"   ·   "+QUALITY[quality]);
+        });
+    }
+    void output(){
+        LinearLayout controls=m.col();
+        controls.setPadding(m.dp(18),m.dp(6),m.dp(18),m.dp(12));
+        Spinner preset=new Workspace(m).choices(controls,QUALITY);preset.setSelection(quality);
+        CheckBox margins=new CheckBox(m);margins.setText("Preserve proportions · 5 mm margins");margins.setChecked(fit);
+        if(mode==0)controls.addView(margins);
+        controls.addView(m.label("Compact is best for sharing. Print keeps more detail. Resolution depends on the original photo.",13,false));
+        new AlertDialog.Builder(m).setTitle("PDF output").setView(controls).setNegativeButton("Cancel",null)
+            .setPositiveButton("Apply",(d,i)->{
+                quality=preset.getSelectedItemPosition();fit=margins.isChecked();review();
+            }).show();
+    }
+    Bitmap preview(Sheet s,int width)throws IOException{
+        if(layout)return Sheet.layout(pages,mode,width);
+        return mode==0?Sheet.paper(s,width,m.letter,fit):s.render(width,false,true);
+    }
+    void inspect(Sheet s){
+        progress.setText("Loading detail…");
+        m.work("Loading detail…",()->preview(s,1250),bitmap->{
+            progress.setText(QUALITY[quality]+"   ·   "+FILTERS[s.filter]);
+            Main.Paper paper=m.new Paper();paper.bitmap=bitmap;
+            AlertDialog d=new AlertDialog.Builder(m).setTitle("Pinch to zoom · Drag to move")
+                .setView(paper).setPositiveButton("Close",null).create();
+            d.setOnDismissListener(v->bitmap.recycle());
+            d.show();d.getWindow().setLayout(-1,(int)(m.getResources().getDisplayMetrics().heightPixels*.90));
         });
     }
     void crop(Sheet s){
@@ -344,10 +378,11 @@ final class Studio {
     void finish(){
         if(mode==2&&pages.size()<2){m.info("Add the back of your ID first.");return;}
         progress.setText("Creating PDF…");
-        m.work("Creating scan…",()->Sheet.export(m.data,pages,mode,m.letter),bytes->{
+        m.work("Creating scan…",()->Sheet.export(m.data,pages,mode,m.letter,quality,fit,
+            page->m.runOnUiThread(()->progress.setText("Creating PDF · "+page+" / "+(mode==0?pages.size():1)))),bytes->{
             if(m.data==null){m.open(bytes,true);m.copyName=name.toLowerCase(Locale.ROOT).endsWith(".pdf")?name:name+".pdf";}
             else m.apply(bytes,m.pageCount(bytes)-1);
-            dialog.dismiss();m.info("Scan ready · Save a copy to keep it");
+            dialog.dismiss();m.info("Scan ready · "+Converters.size(bytes.length)+" · Save a copy to keep it");
         });
     }
 }

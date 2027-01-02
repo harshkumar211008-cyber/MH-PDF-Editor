@@ -487,7 +487,7 @@ public final class Main extends Activity {
             scale.onTouchEvent(e);
             if(act==MotionEvent.ACTION_CANCEL){path.clear();invalidate();return true;}
             if(fingers>1)return true;
-            boolean ink=tool.equals("Draw")||tool.equals("Highlight");
+            boolean ink=this==paper&&(tool.equals("Draw")||tool.equals("Highlight"));
             if(multi||!ink){
                 if(act==MotionEvent.ACTION_MOVE||act==MotionEvent.ACTION_UP){
                     if(!multi&&!dragging&&Math.hypot(x-lastX,y-lastY)<=slop){
@@ -499,6 +499,7 @@ public final class Main extends Activity {
                 }
                 if(multi||dragging)return true;
             }
+            if(this!=paper)return true;
             float[] pt={(x-rect.left)/rect.width(),(y-rect.top)/rect.height()};
             if(rect.contains(x,y)){
                 if(tool.equals("Comment")&&act==1)Notes.add(Main.this,pt);
