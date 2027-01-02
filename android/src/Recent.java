@@ -75,24 +75,26 @@ final class Recent {
     void show(LinearLayout box){
         LinearLayout header=m.row();
         TextView title=m.label("Recent",17,true);title.setGravity(Gravity.START);
+        if(m.design.night)title.setTextColor(Main.WHITE);
         m.fill(header,title);
         Button sample=m.button("Try a sample",false,()->m.create(true));
         m.design.compact(sample,13);sample.setTextColor(Main.RED);
         sample.setCompoundDrawables(m.design.glyph(R.drawable.mh_play,Main.RED,15),null,null,null);
-        m.design.background(sample,0,12,false);header.addView(sample);
+        m.design.background(sample,0,12,false);if(m.design.night)sample.setTextColor(Design.ROSE);header.addView(sample);
         if(!items.isEmpty())header.addView(m.button("Clear list",false,()->{
             clear();m.home(false);m.info("List cleared. Your files are unchanged.");
         }));
+        if(!items.isEmpty())m.design.homeButton((Button)header.getChildAt(2));
         header.setPadding(0,m.dp(8),0,0);box.addView(header);
         if(items.isEmpty()){
             TextView empty=m.label("Your opened and saved PDFs will appear here.",13,false);
-            empty.setTextColor(Design.GRAY);empty.setGravity(Gravity.START);
+            empty.setTextColor(m.design.night?Design.MUTED:Design.GRAY);empty.setGravity(Gravity.START);
             box.addView(empty,m.match,m.wrap);
         }
         LinearLayout rest=m.col();rest.setVisibility(View.GONE);
         int index=0;
         for(Item item:items){
-            LinearLayout row=m.row();row.setBackground(m.bg(Main.WHITE,14));
+            LinearLayout row=m.row();row.setBackground(m.bg(m.design.night?Design.PANEL:Main.WHITE,14));
             Button file=m.button(item.name,false,()->m.work("Opening…",()->m.read(item.uri),b->{
                 m.open(b,false,item.page);m.currentFile=item.uri;record(item.uri,item.name);
             }));
@@ -101,16 +103,17 @@ final class Recent {
             file.setSingleLine();file.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
             file.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);m.fill(row,file);
             TextView page=m.label("p. "+(item.page+1),12,true);
-            page.setTag("resume-page");page.setTextColor(Design.GRAY);
+            page.setTag("resume-page");page.setTextColor(m.design.night?Design.MUTED:Design.GRAY);
             page.setContentDescription("Resume on page "+(item.page+1));
             page.setOnClickListener(v->file.performClick());row.addView(page);
             Button forget=m.button("×",false,()->{release(item);items.remove(item);store();m.home(false);});
             forget.setContentDescription("Remove "+item.name+" from Recent");row.addView(forget);
-            LinearLayout target=index++<2?box:rest;
+            m.design.homeButton(file);m.design.homeButton(forget);
+            LinearLayout target=index++<(m.design.dense?4:2)?box:rest;
             row.setPadding(0,m.dp(4),0,m.dp(4));target.addView(row,m.match,m.wrap);
             m.design.vertical(target,6);
         }
-        if(items.size()>2){
+        if(rest.getChildCount()>0){
             box.addView(rest,m.match,m.wrap);
             String more="Show all "+items.size()+" files";
             Button toggle=m.button(more,false,()->{});toggle.setTextColor(Design.BLUE);
@@ -119,7 +122,7 @@ final class Recent {
                 rest.setVisibility(expand?View.VISIBLE:View.GONE);
                 toggle.setText(expand?"Show fewer":more);
             });
-            box.addView(toggle,m.match,m.wrap);
+            m.design.homeButton(toggle);box.addView(toggle,m.match,m.wrap);
         }
     }
 }

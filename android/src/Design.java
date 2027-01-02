@@ -53,6 +53,25 @@ final class Design {
         b.setCompoundDrawables(glyph(id,color,21),null,null,null);
         b.setMinHeight(m.dp(58));background(b,WHITE,14,true);return b;
     }
+    static final String[] STYLES={"Studio","Midnight","Compact"};
+    static final int NIGHT=0xff101725,PANEL=0xff1d293c,MUTED=0xffbdcbe0,ROSE=0xffff8a98;
+    boolean night,dense;
+    String style(){return m.getSharedPreferences("appearance",0).getString("home","Studio");}
+    void surface(boolean home){
+        String name=style();
+        night=home&&name.equals("Midnight");dense=home&&name.equals("Compact");
+        int color=night?NIGHT:PAGE;
+        m.root.setBackgroundColor(color);m.status.setTextColor(night?WHITE:INK);
+        Window w=m.getWindow();w.setStatusBarColor(color);w.setNavigationBarColor(night?NIGHT:WHITE);
+        int lights=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        int flags=w.getDecorView().getSystemUiVisibility();
+        w.getDecorView().setSystemUiVisibility(night?flags&~lights:flags|lights);
+    }
+    void homeButton(Button b){
+        if(!night)return;
+        background(b,PANEL,14,false);b.setTextColor(WHITE);
+        for(Drawable icon:b.getCompoundDrawables())if(icon!=null)icon.setTint(0xffaccaff);
+    }
     android.app.AlertDialog settings;
     LinearLayout updatesCard;
     void showSettings(){
@@ -61,6 +80,14 @@ final class Design {
         int position=home.indexOfChild(updatesCard);
         LinearLayout content=m.col();
         content.setPadding(m.dp(16),0,m.dp(16),m.dp(8));
+        title(content,"Home design");
+        RadioGroup choices=new RadioGroup(m);content.addView(choices,m.match,m.wrap);
+        for(String name:STYLES){
+            RadioButton radio=new RadioButton(m);radio.setId(View.generateViewId());radio.setTag("style-"+name);
+            radio.setText(name);radio.setMinHeight(m.dp(48));radio.setTextColor(INK);
+            radio.setButtonTintList(ColorStateList.valueOf(RED));
+            choices.addView(radio,m.match,m.wrap);radio.setChecked(style().equals(name));
+        }
         title(content,"Scanning");
         Switch paper=new Switch(m);paper.setTag("letter");
         paper.setText("Use Letter paper instead of A4");
@@ -85,18 +112,30 @@ final class Design {
             settings=null;
         });
         settings.show();
+        settings.getButton(-1).setOnClickListener(v->{
+            RadioButton chosen=choices.findViewById(choices.getCheckedRadioButtonId());
+            String next=chosen==null?style():chosen.getText().toString();
+            boolean changed=!next.equals(style());
+            settings.dismiss();
+            if(changed){
+                m.getSharedPreferences("appearance",0).edit().putString("home",next).apply();
+                m.home(false);
+            }
+        });
     }
     void header(LinearLayout box,boolean intro){
         LinearLayout row=m.row();
-        row.addView(new Brand(m,intro),m.dp(162),m.dp(54));row.addView(new View(m),new LinearLayout.LayoutParams(0,1,1));
+        Brand brand=new Brand(m,intro);
+        brand.lightText=night;
+        row.addView(brand,m.dp(dense?145:162),m.dp(dense?48:54));row.addView(new View(m),new LinearLayout.LayoutParams(0,1,1));
         Button setup=icon(R.drawable.mh_settings2,"Settings",this::showSettings);setup.setTag("settings");
-        background(setup,WHITE,16,true);row.addView(setup,m.dp(48),m.dp(48));
-        box.addView(row);vertical(box,14);
+        background(setup,WHITE,16,true);homeButton(setup);row.addView(setup,m.dp(48),m.dp(48));
+        box.addView(row);vertical(box,dense?6:14);
         LinearLayout primary=m.row();
         m.fill(primary,hero("Open PDF",false,()->m.pick(OPEN)));space(primary,12);
         m.fill(primary,hero("Scan to PDF",true,m::camera));box.addView(primary,m.match,m.wrap);
         vertical(box,12);
-        LinearLayout actions=m.row();actions.setBackground(m.bg(WHITE,20));
+        LinearLayout actions=m.row();actions.setBackground(m.bg(night?PANEL:WHITE,20));
         actions.setPadding(m.dp(2),m.dp(3),m.dp(2),m.dp(3));
         m.fill(actions,shortcut("New PDF",R.drawable.mh_fileplus,BLUE,()->new Workspace(m).create()));
         m.fill(actions,shortcut("Photo to PDF",R.drawable.mh_images,GREEN,()->m.pick(PHOTO)));
@@ -106,12 +145,18 @@ final class Design {
     }
     Button shortcut(String title,int icon,int color,Runnable action){
         Button b=tile(title,icon,color,action);background(b,WHITE,16,false);
-        b.setMinHeight(m.dp(82));b.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+        homeButton(b);b.setMinHeight(m.dp(dense?64:82));b.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);
         b.setPadding(m.dp(2),m.dp(10),m.dp(2),m.dp(4));b.setMaxLines(3);
         if(title.equals("Scan modes"))b.setTooltipText("ID card, passport, book and collage");
         return b;
     }
     Button hero(String name,boolean scan,Runnable action){
+        if(dense){
+            Button quick=m.button(name,true,action);compact(quick,14);quick.setMinHeight(m.dp(56));
+            quick.setCompoundDrawables(glyph(scan?R.drawable.mh_scanline:R.drawable.mh_folderopen,WHITE,20),null,null,null);
+            quick.setPadding(m.dp(12),m.dp(6),m.dp(10),m.dp(6));background(quick,scan?INK:RED,14,false);
+            return quick;
+        }
         Button b=new Button(m){
             protected void onSizeChanged(int w,int h,int oldW,int oldH){
                 super.onSizeChanged(w,h,oldW,oldH);
@@ -147,7 +192,7 @@ final class Design {
         b.setPadding(m.dp(15),m.dp(16),m.dp(8),m.dp(14));b.setCompoundDrawablePadding(m.dp(20));
         b.setOnClickListener(v->{if(!m.busy)action.run();});
         GradientDrawable base=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            scan?new int[]{0xff263951,0xff101c32}:new int[]{0xffed3548,0xffc41026});
+            scan?new int[]{night?0xff315989:0xff263951,night?0xff21416a:0xff101c32}:new int[]{0xffed3548,0xffc41026});
         base.setCornerRadius(m.dp(20));
         b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff),base,null));
         return b;
@@ -155,9 +200,9 @@ final class Design {
     void updateArea(LinearLayout box){
         vertical(box,18);
         LinearLayout card=m.col();card.setPadding(m.dp(12),m.dp(4),m.dp(12),m.dp(12));
-        card.setBackground(m.bg(WHITE,18));m.updates.controls(card);updatesCard=card;box.addView(card);
+        card.setBackground(m.bg(night?PANEL:WHITE,18));m.updates.controls(card);updatesCard=card;box.addView(card);
         TextView version=m.label("MH PDF Editor 1.5.1-preview  ·  On-device editing",12,false);
-        version.setTextColor(GRAY);version.setPadding(0,m.dp(14),0,m.dp(8));box.addView(version);
+        version.setTextColor(night?MUTED:GRAY);version.setPadding(0,m.dp(14),0,m.dp(8));box.addView(version);
     }
     Button undo,redo,previous,next;
     void top(){

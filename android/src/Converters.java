@@ -30,6 +30,7 @@ final class Converters {
     void home(LinearLayout box){
         Design d=m.design;
         d.title(box,"Convert & resize");
+        if(d.night)((TextView)box.getChildAt(box.getChildCount()-1)).setTextColor(Main.WHITE);
         LinearLayout sizes=m.row();
         m.fill(sizes,d.card("Image KB / MB",R.drawable.mh_fileimage,Design.BLUE,()->pick(IMAGE,false)));
         d.space(sizes,9);
@@ -39,6 +40,12 @@ final class Converters {
         m.fill(formats,d.card("Documents to PDF",R.drawable.mh_filedown,Design.GREEN,this::documents));
         d.space(formats,9);
         m.fill(formats,d.card("PDF to files",R.drawable.mh_fileoutput,Design.VIOLET,()->pick(EXPORT,false)));
+        for(LinearLayout row:new LinearLayout[]{sizes,formats}){
+            for(int i=0;i<row.getChildCount();i++)if(row.getChildAt(i) instanceof Button){
+                Button b=(Button)row.getChildAt(i);d.homeButton(b);
+                if(d.dense)b.setMinHeight(m.dp(48));
+            }
+        }
         box.addView(formats);
     }
     void documents(){

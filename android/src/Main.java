@@ -111,10 +111,11 @@ public final class Main extends Activity {
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
         LinearLayout box=col();box.setGravity(Gravity.CENTER_HORIZONTAL);
         box.setPadding(dp(16),dp(10),dp(16),dp(18));
-        design.header(box,intro);
+        design.surface(true);design.header(box,intro);
         box.addView(status,match,wrap);
+        if(design.dense)converters.home(box);
         new Recent(this).show(box);
-        converters.home(box);
+        if(!design.dense)converters.home(box);
         design.updateArea(box);
         scroll.addView(box);root.addView(scroll,match,match);
         if(intro&&android.animation.ValueAnimator.areAnimatorsEnabled()){
@@ -213,7 +214,7 @@ public final class Main extends Activity {
         int n=pageCount(bytes);if(n==0)throw new IOException("No pages.");
         reset();currentFile=null;count=n;data=bytes;dirty=changed;page=Math.max(0,Math.min(start,n-1));tool="View";
         past.clear();future.clear();revision=nextRevision=0;savedRevision=changed?-1:0;
-        design.top();
+        design.surface(false);design.top();
         stage=new FrameLayout(this);stage.setBackgroundColor(0xffe5e8ef);
         paper=new Paper();stage.addView(paper,match,match);root.addView(stage,new LinearLayout.LayoutParams(match,0,1));
         root.addView(status,match,wrap);

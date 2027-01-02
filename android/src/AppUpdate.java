@@ -110,7 +110,7 @@ final class AppUpdate {
     }
     boolean canStart(){return active&&!m.isFinishing()&&!m.isDestroyed()&&m.data==null&&m.entry==null&&m.converters.pending==null&&m.studio==null&&!m.busy&&!installing;}
     void controls(LinearLayout box){
-        Switch auto=new Switch(m);auto.setText("Automatic updates");auto.setTextSize(15);auto.setTextColor(Main.INK);
+        Switch auto=new Switch(m);auto.setText("Automatic updates");auto.setTextSize(15);auto.setTextColor(m.design.night?Main.WHITE:Main.INK);
         auto.setThumbTintList(android.content.res.ColorStateList.valueOf(Main.RED));auto.setChecked(prefs.getBoolean("auto",true));
         auto.setPadding(m.dp(8),m.dp(10),m.dp(8),m.dp(10));box.addView(auto,m.match,m.wrap);
         auto.setOnCheckedChangeListener((v,on)->{
@@ -122,6 +122,7 @@ final class AppUpdate {
         m.design.background(check,0xffffedf0,12,false);
         box.addView(check,m.match,m.wrap);m.design.vertical(box,8);
         hint=m.label(ready==null?"Checks GitHub for app updates only":"Update ready · Tap Check for updates",12,false);
+        if(m.design.night){hint.setTextColor(Design.MUTED);m.design.background(check,0xff343549,12,false);check.setTextColor(Design.ROSE);}
         box.addView(hint);schedule();
     }
     void schedule(){

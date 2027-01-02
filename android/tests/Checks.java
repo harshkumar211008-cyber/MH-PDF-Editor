@@ -272,6 +272,23 @@ public final class Checks extends Instrumentation {
         require(!w.palette.isShowing()&&m.tool.equals("Highlight")&&find(m.root,"Highlight").isSelected(),"Search to tool");
         runOnMainSync(()->m.select("View"));idle(m);
     }
+    void homeStyles(Main m)throws Exception{
+        int first=find(m.root,"Open PDF").getHeight();
+        for(String name:new String[]{"Midnight","Compact","Studio"}){
+            runOnMainSync(()->m.root.findViewWithTag("settings").performClick());idle(m);
+            AlertDialog sheet=m.design.settings;
+            android.view.View choice=sheet.getWindow().getDecorView().findViewWithTag("style-"+name);
+            require(choice!=null,"Style "+name);
+            runOnMainSync(()->{choice.performClick();sheet.getButton(-1).performClick();});idle(m);
+            require(m.design.style().equals(name),"Save Home design");
+            for(String item:new String[]{"Open PDF","Scan to PDF","Documents to PDF","PDF KB / MB","Try a sample","Check for updates"}){
+                android.view.View target=find(m.root,item);
+                require(target!=null&&target.getHeight()>=m.dp(48),name+" action "+item);
+            }
+            if(name.equals("Compact"))require(find(m.root,"Open PDF").getHeight()<first,"Compact header");
+            if(virtualCamera&&!name.equals("Studio"))captureUI(m,"android-"+name.toLowerCase(java.util.Locale.ROOT));
+        }
+    }
     void settings(Main m)throws Exception{
         android.view.View gear=m.root.findViewWithTag("settings");
         require(gear!=null&&gear.getContentDescription().toString().equals("Settings"),"Settings gear missing");
@@ -446,7 +463,7 @@ public final class Checks extends Instrumentation {
             Main m=(Main)startActivitySync(new Intent(getTargetContext(),Main.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             waitForIdleSync();
             require(find(m.root,"Check for updates")!=null,"Missing update action");
-            settings(m);
+            settings(m);homeStyles(m);
             checkUpdates(m);
             byte[] sample=Pdf.create(true);
             try(PDDocument doc=PDDocument.load(sample)){
