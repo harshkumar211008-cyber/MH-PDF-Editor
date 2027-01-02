@@ -27,7 +27,7 @@ final class Studio {
             if(key!=KeyEvent.KEYCODE_BACK)return false;
             if(e.getAction()==KeyEvent.ACTION_UP&&!m.busy)back();return true;
         });
-        dialog.setOnDismissListener(d->{stop();for(Sheet s:pages)s.dispose();m.studio=null;});
+        dialog.setOnDismissListener(d->{stop();history.close(pages);if(m.studio==this)m.studio=null;});
     }
     static void shortcuts(Main m){
         LinearLayout content=m.col();ScrollView scroll=new ScrollView(m);scroll.addView(content);
@@ -165,6 +165,62 @@ final class Studio {
         }
         permission();
     }
+    final ScanHistory history=new ScanHistory();
+    int available(){return replace>=0?1:max()-pages.size();}
+    void importPhotos(Intent data){
+        ArrayList<android.net.Uri> selected=new ArrayList<>();
+        ClipData clip=data==null?null:data.getClipData();
+        if(clip!=null){
+            for(int i=0;i<clip.getItemCount();i++)selected.add(clip.getItemAt(i).getUri());
+        }else if(data!=null&&data.getData()!=null)selected.add(data.getData());
+        if(selected.isEmpty()||selected.contains(null)||selected.size()>available()){
+            m.info("Choose 1 to "+available()+" photos.");
+            if(!dialog.isShowing())m.studio=null;
+            return;
+        }
+        stop();
+        if(!dialog.isShowing()){reset();progress=label("Importing photos…");center(progress);}
+        m.work("Importing photos…",()->{
+            ArrayList<Sheet> batch=new ArrayList<>();
+            try{
+                for(android.net.Uri uri:selected){
+                    int n=batch.size()+1;
+                    m.runOnUiThread(()->progress.setText("Reading photo "+n+" of "+selected.size()));
+                    Bitmap bitmap=Scan.read(m,uri);
+                    try{batch.add(new Sheet(m,bitmap,Scan.detect(bitmap)));}finally{bitmap.recycle();}
+                }
+                return batch;
+            }catch(Exception|OutOfMemoryError failure){
+                for(Sheet item:batch)item.dispose();
+                throw failure;
+            }
+        },batch->{
+            if(replace>=0)accept(batch.get(0));
+            else{
+                if(!pages.isEmpty())history.save(this);
+                index=pages.size();
+                if(all&&index>0)for(Sheet item:batch)item.filter=pages.get(0).filter;
+                pages.addAll(batch);
+            }
+            layout=false;review();
+        });
+    }
+    void accept(Sheet sheet){
+        if(!pages.isEmpty())history.save(this);
+        if(replace>=0){index=replace;sheet.filter=pages.get(index).filter;pages.set(index,sheet);replace=-1;}
+        else{if(all&&!pages.isEmpty())sheet.filter=pages.get(0).filter;index=pages.size();pages.add(sheet);}
+    }
+    void shift(int delta){
+        int dest=index+delta;
+        if(dest<0||dest>=pages.size())return;
+        history.save(this);Collections.swap(pages,index,dest);index=dest;layout=false;review();
+    }
+    void removeCurrent(){
+        if(pages.size()>1){history.save(this);pages.remove(index);}
+        else{history.close(pages);pages.clear();}
+        index=Math.max(0,index-1);layout=false;
+        if(pages.isEmpty())capture(false);else review();
+    }
     void process(Main.Task<Bitmap> input,boolean camera){
         stop();
         if(progress!=null)progress.setText("Processing scan…");
@@ -173,8 +229,7 @@ final class Studio {
             try{return new Sheet(m,b,Scan.detect(b));}finally{b.recycle();}
         },sheet->{
             boolean retake=replace>=0;
-            if(retake){index=replace;sheet.filter=pages.get(index).filter;pages.set(index,sheet).dispose();replace=-1;}
-            else{if(all&&!pages.isEmpty())sheet.filter=pages.get(0).filter;index=pages.size();pages.add(sheet);}
+            accept(sheet);
             layout=false;
             if(camera&&!retake&&pages.size()<max())capture(true);else review();
         });
@@ -182,12 +237,25 @@ final class Studio {
     void move(int by){
         if(!m.busy&&index+by>=0&&index+by<pages.size()){index+=by;layout=false;review();}
     }
+    void control(LinearLayout row,String name,boolean enabled,Runnable action){
+        Button b=button(name,false,action);b.setEnabled(enabled);b.setAlpha(enabled?1:.38f);
+        row.addView(b,m.dp(72),m.dp(48));
+    }
     void review(){
         reset();Sheet s=pages.get(index);
         LinearLayout bar=m.row();box.addView(bar);
         bar.addView(button("×",false,this::back));
         Button title=button(name,false,this::rename);title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         m.fill(bar,title);bar.addView(button("Done",true,this::finish));
+        HorizontalScrollView strip=new HorizontalScrollView(m);
+        LinearLayout edits=m.row();strip.addView(edits);box.addView(strip);
+        control(edits,"Undo",!history.past.isEmpty(),()->history.travel(this,false));
+        control(edits,"Redo",!history.future.isEmpty(),()->history.travel(this,true));
+        if(pages.size()>1){
+            control(edits,"Earlier",index>0,()->shift(-1));
+            control(edits,"Later",index+1<pages.size(),()->shift(1));
+        }
+        if(available()>0)control(edits,"Import",true,()->m.pick(Main.PHOTO));
         ImageView preview=new ImageView(m);preview.setScaleType(ImageView.ScaleType.FIT_CENTER);center(preview);
         preview.setContentDescription("Scan preview");
         preview.setOnTouchListener(new View.OnTouchListener(){
@@ -210,7 +278,7 @@ final class Studio {
         CheckBox check=new CheckBox(dialog.getContext());check.setText("Apply filter to all");check.setChecked(all);
         check.setOnCheckedChangeListener((v,on)->{
             if(m.busy){v.setChecked(all);return;}
-            all=on;if(on){for(Sheet q:pages)q.filter=s.filter;review();}
+            history.save(this);all=on;if(on){for(Sheet q:pages)q.filter=s.filter;review();}
         });
         LinearLayout extras=m.row();
         if(pages.size()>1)m.fill(extras,check);
@@ -218,7 +286,7 @@ final class Studio {
             new AlertDialog.Builder(m).setTitle("Split at the centre?")
                 .setMessage("Two pages will replace this scan. Adjust the corners of each half with Crop.")
                 .setNegativeButton("Cancel",null).setPositiveButton("Split",(d,i)->m.work("Splitting…",()->s.split(m),pair->{
-                    pages.set(index,pair[0]);pages.add(index+1,pair[1]);s.dispose();review();
+                    history.save(this);pages.set(index,pair[0]);pages.add(index+1,pair[1]);review();
                 })).show();
         });
         box.addView(extras);
@@ -226,7 +294,7 @@ final class Studio {
         scroller.addView(filters);box.addView(scroller);
         for(int k:new int[]{5,2,3,1,4,0}){
             Button f=button(FILTERS[k],s.filter==k,()->{
-                for(Sheet q:pages)if(all||q==s)q.filter=k;
+                history.save(this);for(Sheet q:pages)if(all||q==s)q.filter=k;
                 review();
             });
             f.setTag(k);filters.addView(f,m.dp(86),m.dp(78));
@@ -235,12 +303,11 @@ final class Studio {
         LinearLayout tools=m.row();box.addView(tools);
         action(tools,"Retake",()->{replace=index;capture(false);});
         if(pages.size()<max())action(tools,"+ Add",()->capture(false));
-        action(tools,"↶ Left",()->{s.turns++;layout=false;review();});
+        action(tools,"↶ Left",()->{history.save(this);s.turns++;layout=false;review();});
         action(tools,"Crop",()->crop(s));
         action(tools,"Delete",()->new AlertDialog.Builder(m).setTitle("Delete this scan?")
             .setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,i)->{
-                pages.remove(index).dispose();index=Math.max(0,index-1);layout=false;
-                if(pages.isEmpty())capture(false);else review();
+                removeCurrent();
             }).show());
         m.work("Preview…",()->new android.util.Pair<>(layout?Sheet.layout(pages,mode,650):s.render(650,m.letter,mode!=0),s.samples()),pair->{
             Bitmap b=pair.first;
@@ -258,8 +325,8 @@ final class Studio {
             Scan scan=new Scan(m,b);scan.corners=s.corners.clone();
             AlertDialog d=new AlertDialog.Builder(m).setTitle("Drag the four corners").setView(scan)
                 .setNegativeButton("Cancel",null).setNeutralButton("Full photo",(a,i)->{
-                    float w=b.getWidth(),h=b.getHeight();s.corners=new float[]{0,0,w,0,w,h,0,h};review();
-                }).setPositiveButton("Apply",(a,i)->{s.corners=scan.corners;review();}).create();
+                    history.save(this);float w=b.getWidth(),h=b.getHeight();s.corners=new float[]{0,0,w,0,w,h,0,h};review();
+                }).setPositiveButton("Apply",(a,i)->{history.save(this);s.corners=scan.corners;review();}).create();
             d.show();d.getWindow().setLayout(-1,(int)(m.getResources().getDisplayMetrics().heightPixels*.85));
         });
     }
@@ -270,6 +337,7 @@ final class Studio {
                 if(!n.isEmpty())name=n;review();}).show();
     }
     void failed(){
+        if(lens==null&&pages.isEmpty()){dialog.dismiss();return;}
         if(progress!=null)progress.setText("Scan failed · Retry or import another photo");
         if(lens!=null){lens.gate.locked=true;lens.start();}
     }

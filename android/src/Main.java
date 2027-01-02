@@ -126,7 +126,7 @@ public final class Main extends Activity {
     void create(boolean sample){work("Creating…",()->Pdf.create(sample),b->open(b,true));}
     void pick(int request){
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType(request==PHOTO?"image/*":"application/pdf");i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,request==MERGE);
+        i.setType(request==PHOTO?"image/*":"application/pdf");i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,request==MERGE||(request==PHOTO&&(studio==null||studio.available()>1)));
         startActivityForResult(i,request);
     }
     Studio studio;
@@ -174,7 +174,8 @@ public final class Main extends Activity {
         }
         else if(id==CAMERA||id==PHOTO){
             if(studio==null)studio=new Studio(this);
-            studio.process(()->Scan.read(this,id==CAMERA?Capture.URI:uri),false);
+            if(id==CAMERA)studio.process(()->Scan.read(this,Capture.URI),false);
+            else studio.importPhotos(result);
         }else if(id==MERGE&&result!=null){
             ClipData chosen=result.getClipData();
             if(chosen==null||chosen.getItemCount()<2){info("Select at least two PDFs together.");return;}

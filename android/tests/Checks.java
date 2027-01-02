@@ -149,6 +149,56 @@ public final class Checks extends Instrumentation {
         runOnMainSync(()->{m.type(50,60,new float[]{.3f,.4f});m.entry.setText("Cancel sample");m.discard();});
         require(m.past.isEmpty()&&m.entry==null,"Cancel must discard without history");
     }
+    void batchScan(Main m)throws Exception{
+        java.io.File[] images=new java.io.File[3];
+        try{
+            Intent input=new Intent();
+            ClipData clip=null;
+            for(int n=0;n<3;n++){
+                Bitmap image=Bitmap.createBitmap(480,640,Bitmap.Config.ARGB_8888);
+                image.eraseColor(Color.DKGRAY);
+                Canvas c=new Canvas(image);Paint ink=new Paint(3);ink.setColor(Color.WHITE);
+                c.drawRect(30,30,450,610,ink);ink.setColor(Color.rgb(24,42,66));ink.setTextSize(36);
+                c.drawText("Field notes   "+(n+1),65,109,ink);ink.setTextSize(18);
+                c.drawText("MH PDF Editor   /   Scan sample",65,155,ink);
+                ink.setColor(new int[]{Color.RED,Color.BLUE,Color.GREEN}[n]);c.drawRect(65,195,410,365,ink);
+                for(int y=415;y<560;y+=25){ink.setColor(Color.LTGRAY);c.drawRect(65,y,400,y+5,ink);}
+                images[n]=java.io.File.createTempFile("batch",".jpg",m.getCacheDir());
+                try(java.io.FileOutputStream out=new java.io.FileOutputStream(images[n])){
+                    require(image.compress(Bitmap.CompressFormat.JPEG,95,out),"Fixture encoding");
+                }
+                image.recycle();
+                android.net.Uri uri=android.net.Uri.fromFile(images[n]);
+                if(n==0)clip=ClipData.newRawUri("Synthetic",uri);else clip.addItem(new ClipData.Item(uri));
+            }
+            input.setClipData(clip);
+            runOnMainSync(()->m.onActivityResult(Main.PHOTO,Activity.RESULT_OK,input));idle(m);
+            Studio scan=m.studio;
+            require(scan.pages.size()==3&&scan.index==0,"Batch import order");
+            Sheet first=scan.pages.get(0);
+            runOnMainSync(()->find(scan.box,"Later").performClick());idle(m);
+            require(scan.pages.get(1)==first&&scan.index==1,"Reorder scan");
+            runOnMainSync(()->find(scan.box,"Grayscale").performClick());idle(m);
+            require(first.filter==4,"Filter");
+            runOnMainSync(()->find(scan.box,"Undo").performClick());idle(m);
+            require(first.filter==1&&scan.index==1,"Undo filter");
+            runOnMainSync(()->find(scan.box,"Undo").performClick());idle(m);
+            require(scan.pages.get(0)==first,"Undo move");
+            runOnMainSync(()->find(scan.box,"Redo").performClick());idle(m);
+            require(scan.pages.get(1)==first,"Redo move");
+            runOnMainSync(scan::removeCurrent);idle(m);
+            require(scan.pages.size()==2&&first.file.exists(),"Retain undoable page");
+            runOnMainSync(()->find(scan.box,"Undo").performClick());idle(m);
+            require(scan.pages.size()==3&&scan.pages.get(1)==first,"Restore deleted scan");
+            runOnMainSync(()->find(scan.box,"Original").performClick());idle(m);
+            if(virtualCamera)captureUI(m,"android-batch");
+            runOnMainSync(scan::finish);idle(m);
+            require(m.count==3&&!first.file.exists(),"Export and cache cleanup");
+            runOnMainSync(()->m.home(false));idle(m);
+        }finally{
+            for(java.io.File f:images)if(f!=null&&!f.delete())throw new java.io.IOException("Fixture cleanup failed");
+        }
+    }
     void settings(Main m)throws Exception{
         android.view.View gear=m.root.findViewWithTag("settings");
         require(gear!=null&&gear.getContentDescription().toString().equals("Settings"),"Settings gear missing");
@@ -409,6 +459,7 @@ public final class Checks extends Instrumentation {
                 require(temp.isFile()&&new Recent(m).items.isEmpty(),"Clear list keeps files");
             }finally{if(!temp.delete())throw new java.io.IOException("Temporary fixture cleanup");}
             converters(m,sample);
+            batchScan(m);
             if(virtualCamera)virtualScan(m);
             runOnMainSync(()->m.launch(2));idle(m);
             for(int slot:new int[]{3,1,2}){
