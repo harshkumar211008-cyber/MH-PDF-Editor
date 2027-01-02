@@ -1,0 +1,58 @@
+name: Android 1.5.1 packing list
+on:
+  push:
+    branches: ['qa/android-151-packing']
+    paths: ['android/tests/packing_journey.py', '.github/workflows/packing-list.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_AVD_HOME: /tmp/mh-avd
+      ANDROID_USER_HOME: /tmp/mh-android
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare Android tools and pinned PDF dependency
+        run: |
+          set -eo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'emulator' 'system-images;android-30;google_apis;x86_64' > /tmp/sdk.log
+          mkdir -p "$ANDROID_AVD_HOME" "$ANDROID_USER_HOME"
+          echo no | avdmanager create avd -n mh -k 'system-images;android-30;google_apis;x86_64' --device pixel_4 -p /tmp/mh-avd/mh.avd
+          test -s "$ANDROID_AVD_HOME/mh.ini" || { find /tmp/mh-avd /tmp/mh-android "$HOME/.android" -name mh.ini; exit 1; }
+          "$ANDROID_HOME/emulator/emulator" -list-avds
+
+      - name: Test published APK on a generated PDF
+        run: |
+          set -eo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd mh -camera-back emulated -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 -no-metrics -cores 2 >/tmp/emulator.log 2>&1 &
+          emu=$!
+          trap 'tail -30 /tmp/emulator.log; kill "$emu" || true' EXIT
+          kill -0 "$emu"
+          timeout 120 adb wait-for-device || { tail /tmp/emulator.log; exit 1; }
+          adb devices
+          timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          adb shell input keyevent 82
+          curl -fLsS -o /tmp/published.apk https://github.com/harshkumar211008-cyber/MH-PDF-Editor/releases/download/v1.5.1/MH-PDF-Editor-Android.apk
+          echo '0609b22b213b5401ec5e262b2e8b9a430dbfb162df4c428a79ef1d6f973533cd  /tmp/published.apk' | sha256sum -c -
+          "$tools/apksigner" verify /tmp/published.apk
+          adb install /tmp/published.apk
+          python3 -m pip install --quiet Pillow==11.3.0 pypdf==6.1.3
+          timeout 300 python3 android/tests/packing_journey.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: packing-list-journey
+          path: /tmp/packing-test
+          retention-days: 7
