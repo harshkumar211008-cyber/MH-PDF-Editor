@@ -408,6 +408,22 @@ public final class Checks extends Instrumentation {
             require(Pages.find(marked,"SAMPLE",true).size()==1&&Pages.find(marked,"Revised heading",true).size()==1,"Watermark preserves text");
             require(Pages.find(sample,"SAMPLE",true).isEmpty(),"Input unchanged");
             require(Pages.find(Pdf.watermark(sheets,"COPY"),"COPY",true).size()==3,"Every page marked");
+            require(Pages.range("1, 2-3, 3",3).cardinality()==3,"Overlapping ranges");
+            for(String bad:new String[]{"","0","1,","3-2","1-4","2-x","-3","1,,3"}){
+                try{Pages.range(bad,3);throw new AssertionError("Accepted "+bad);}
+                catch(IllegalArgumentException expected){require(expected.getMessage()!=null,"Range error");}
+            }
+            byte[] rotatedSet=Pages.batch(sheets,Pages.range("1,3",3),2);
+            try(PDDocument d=PDDocument.load(rotatedSet)){
+                require(d.getPage(0).getRotation()==90&&d.getPage(1).getRotation()==0&&d.getPage(2).getRotation()==90,"Batch rotation");
+            }
+            byte[] selected=Pages.batch(rotatedSet,Pages.range("2-3",3),0);
+            try(PDDocument d=PDDocument.load(selected)){
+                require(d.getNumberOfPages()==2&&d.getPage(0).getRotation()==0&&d.getPage(1).getRotation()==90,"Keep range order");
+            }
+            require(m.pageCount(Pages.batch(rotatedSet,Pages.range("1,3",3),1))==1,"Delete range");
+            try{Pages.batch(sheets,Pages.range("1-3",3),1);throw new AssertionError("Removed every page");}
+            catch(java.io.IOException expected){require(m.pageCount(sheets)==3,"Batch changed source");}
             byte[] copy=Pages.change(sample,0,"Duplicate",1);
             byte[] rotated=Pages.change(copy,1,"Rotate",1);
             byte[] moved=Pages.change(rotated,1,"Move",0);
