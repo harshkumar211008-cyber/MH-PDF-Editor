@@ -48,7 +48,11 @@ public final class Checks extends Instrumentation {
     void idle(Main activity)throws Exception{
         for(int i=0;i<200;i++){
             waitForIdleSync();
-            if(!activity.busy)return;
+            // A capture completion clears busy and queues its preview in the same UI callback.
+            // Sample only between callbacks, never halfway through that transition.
+            boolean[] ready={false};
+            runOnMainSync(()->ready[0]=!activity.busy);
+            if(ready[0]){waitForIdleSync();return;}
             Thread.sleep(100);
         }
         throw new AssertionError("operation timed out");
@@ -212,6 +216,9 @@ public final class Checks extends Instrumentation {
             require(scan.pages.get(1)==first&&scan.index==1,"Reorder scan");
             runOnMainSync(()->find(scan.box,"Grayscale").performClick());idle(m);
             require(first.filter==4,"Filter");
+            require(find(scan.box,"Add")!=null&&"Rotate left 90 degrees".contentEquals(find(scan.box,"Rotate").getContentDescription()),"Scan actions");
+            require(find(scan.box,"Grayscale").isSelected()&&!find(scan.box,"Original").isSelected(),"Filter selection");
+            require(find(scan.box,"Delete").getHeight()>=m.dp(48),"Delete target");
             runOnMainSync(()->find(scan.box,"Undo").performClick());idle(m);
             require(first.filter==1&&scan.index==1,"Undo filter");
             runOnMainSync(()->find(scan.box,"Undo").performClick());idle(m);
@@ -253,6 +260,40 @@ public final class Checks extends Instrumentation {
             for(java.io.File f:images)if(f!=null&&!f.delete())throw new java.io.IOException("Fixture cleanup failed");
         }
     }
+    void toolSearch(Main m)throws Exception{
+        Workspace w=new Workspace(m);
+        runOnMainSync(w::tools);idle(m);
+        android.view.View panel=w.palette.getWindow().getDecorView();
+        android.widget.EditText query=panel.findViewWithTag("tool-query");
+        require(query!=null&&find(panel,"Page ranges")!=null,"Browse tools");
+        if(virtualCamera)captureUI(m,"android-tools");
+        runOnMainSync(()->query.setText(" extract "));idle(m);
+        require(find(panel,"Page ranges")!=null&&find(panel,"Print")==null,"Filter page tools");
+        runOnMainSync(()->query.setText("RESIZE"));idle(m);
+        require(find(panel,"Compress")!=null,"Find compression by intent");
+        runOnMainSync(()->query.setText("missing-tool"));idle(m);
+        require(panel.findViewWithTag("no-results")!=null,"Empty search feedback");
+        runOnMainSync(()->{query.setText("highlight");find(panel,"Highlight").performClick();});idle(m);
+        require(!w.palette.isShowing()&&m.tool.equals("Highlight")&&find(m.root,"Highlight").isSelected(),"Search to tool");
+        runOnMainSync(()->m.select("View"));idle(m);
+    }
+    void homeStyles(Main m)throws Exception{
+        int first=find(m.root,"Open PDF").getHeight();
+        for(String name:new String[]{"Midnight","Compact","Studio"}){
+            runOnMainSync(()->m.root.findViewWithTag("settings").performClick());idle(m);
+            AlertDialog sheet=m.design.settings;
+            android.view.View choice=sheet.getWindow().getDecorView().findViewWithTag("style-"+name);
+            require(choice!=null,"Style "+name);
+            runOnMainSync(()->{choice.performClick();sheet.getButton(-1).performClick();});idle(m);
+            require(m.design.style().equals(name),"Save Home design");
+            for(String item:new String[]{"Open PDF","Scan to PDF","Documents to PDF","PDF KB / MB","Try a sample","Check for updates"}){
+                android.view.View target=find(m.root,item);
+                require(target!=null&&target.getHeight()>=m.dp(48),name+" action "+item);
+            }
+            if(name.equals("Compact"))require(find(m.root,"Open PDF").getHeight()<first,"Compact header");
+            if(virtualCamera&&!name.equals("Studio"))captureUI(m,"android-"+name.toLowerCase(java.util.Locale.ROOT));
+        }
+    }
     void settings(Main m)throws Exception{
         android.view.View gear=m.root.findViewWithTag("settings");
         require(gear!=null&&gear.getContentDescription().toString().equals("Settings"),"Settings gear missing");
@@ -289,6 +330,9 @@ public final class Checks extends Instrumentation {
         catch(java.io.IOException expected){require(expected.getMessage()!=null,"Missing tag error");}
         java.io.File own=new java.io.File(m.getApplicationInfo().sourceDir);
         int code=(int)AppUpdate.version(m.getPackageManager().getPackageInfo(m.getPackageName(),0));
+        AppUpdate.Release stable=new AppUpdate.Release(new JSONObject().put("tag","v1.5.1")
+            .put("versionCode",10).put("size",bytes.length).put("sha256",sha));
+        require(code>=10&&stable.newer(9)&&!stable.newer(code),"Upgrade 1.5.0 and preview once");
         AppUpdate.verify(m,own,code,code-1);
         try{AppUpdate.verify(m,own,code+1,code);throw new AssertionError("Wrong version accepted");}
         catch(java.io.IOException expected){require(expected.getMessage()!=null,"Missing version error");}
@@ -427,7 +471,7 @@ public final class Checks extends Instrumentation {
             Main m=(Main)startActivitySync(new Intent(getTargetContext(),Main.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             waitForIdleSync();
             require(find(m.root,"Check for updates")!=null,"Missing update action");
-            settings(m);
+            settings(m);homeStyles(m);
             checkUpdates(m);
             byte[] sample=Pdf.create(true);
             try(PDDocument doc=PDDocument.load(sample)){
@@ -497,10 +541,16 @@ public final class Checks extends Instrumentation {
                 restored.record(android.net.Uri.fromFile(temp),"Fixture.pdf");
                 runOnMainSync(()->m.home(false));idle(m);
                 require(find(m.root,"Open PDF")!=null&&find(m.root,"New PDF")!=null,"Home actions");
+                for(String action:new String[]{"Open PDF","Scan to PDF","Image KB / MB","PDF KB / MB","Documents to PDF","PDF to files","Merge PDFs","Photo to PDF"}){
+                    android.view.View v=find(m.root,action);
+                    require(v!=null&&v.getHeight()>=m.dp(48),"Home touch target "+action);
+                }
+                require(m.root.findViewWithTag("resume-page")!=null,"Recent file needs a page number");
                 runOnMainSync(()->find(m.root,"Fixture.pdf").performClick());idle(m);
                 require(Arrays.equals(m.data,sample)&&m.paper.bitmap!=null,"Reopen from Recent");
                 require(m.stage.getHeight()>m.root.getHeight()/3,"Toolbar covered the page");
                 require(find(m.root,"All tools")!=null,"All tools unavailable");
+                toolSearch(m);
                 require(find(m.root,"Edit text")!=null&&find(m.root,"Save copy")!=null,"Editor shortcuts");
                 runOnMainSync(()->find(m.root,"Add text").performClick());idle(m);
                 require(m.tool.equals("Add text")&&find(m.root,"Add text").isSelected(),"Active tool");
@@ -544,6 +594,7 @@ public final class Checks extends Instrumentation {
                     b.eraseColor(Color.DKGRAY);Paint pen=new Paint();pen.setColor(Color.WHITE);
                     new Canvas(b).drawRect(40,40,410,280,pen);return b;
                 },false));idle(m);
+                require(m.studio.pages.size()==side+1,"ID capture count after side "+(side+1));
             }
             runOnMainSync(()->find(m.studio.box,"Grayscale").performClick());idle(m);
             require(m.studio.pages.get(1).filter==4&&m.studio.pages.get(0).filter==1,"Per-page filters");

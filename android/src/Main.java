@@ -96,7 +96,11 @@ public final class Main extends Activity {
             }return i;
         });
         letter=getSharedPreferences("scanner",0).getBoolean("letter",false);
-        converters=new Converters(this);updates=new AppUpdate(this);status=label("",13,false);home(b==null);
+        converters=new Converters(this);updates=new AppUpdate(this);status=label("",13,false);status.setVisibility(View.GONE);status.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+            public void onTextChanged(CharSequence s,int a,int b,int c){status.setVisibility(s.length()==0?View.GONE:View.VISIBLE);}
+            public void afterTextChanged(Editable e){}
+        });home(b==null);
     }
     void reset(){
         root.removeAllViews();if(status.getParent()!=null)((ViewGroup)status.getParent()).removeView(status);
@@ -107,13 +111,11 @@ public final class Main extends Activity {
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
         LinearLayout box=col();box.setGravity(Gravity.CENTER_HORIZONTAL);
         box.setPadding(dp(16),dp(10),dp(16),dp(18));
-        design.header(box,intro);
+        design.surface(true);design.header(box,intro);
         box.addView(status,match,wrap);
-        converters.home(box);
+        if(design.dense)converters.home(box);
         new Recent(this).show(box);
-        design.vertical(box,10);
-        Button sample=design.card("Try a sample",R.drawable.mh_play,Design.BLUE,()->create(true));
-        box.addView(sample,match,wrap);
+        if(!design.dense)converters.home(box);
         design.updateArea(box);
         scroll.addView(box);root.addView(scroll,match,match);
         if(intro&&android.animation.ValueAnimator.areAnimatorsEnabled()){
@@ -212,7 +214,7 @@ public final class Main extends Activity {
         int n=pageCount(bytes);if(n==0)throw new IOException("No pages.");
         reset();currentFile=null;count=n;data=bytes;dirty=changed;page=Math.max(0,Math.min(start,n-1));tool="View";
         past.clear();future.clear();revision=nextRevision=0;savedRevision=changed?-1:0;
-        design.top();
+        design.surface(false);design.top();
         stage=new FrameLayout(this);stage.setBackgroundColor(0xffe5e8ef);
         paper=new Paper();stage.addView(paper,match,match);root.addView(stage,new LinearLayout.LayoutParams(match,0,1));
         root.addView(status,match,wrap);
@@ -227,7 +229,10 @@ public final class Main extends Activity {
     void tools(){
         toolbar.removeAllViews();
         for(String mode:new String[]{"View","Add text","Edit text","Draw","Highlight","Sign","Comment","Table","Scan","Compress","Rotate"}){
-            toolbar.addView(design.tool(mode));
+            Button b=design.tool(mode);toolbar.addView(b);
+            if(b.isSelected())b.post(()->{
+                if(b.getParent()==toolbar)b.requestRectangleOnScreen(new Rect(0,0,b.getWidth(),b.getHeight()),true);
+            });
         }
     }
     void select(String m){
@@ -504,7 +509,10 @@ public final class Main extends Activity {
                     Math.max(0,Math.min(y,bottom))-y);
                 placeCaret();
             }
-            paint.setColor(0x18091e41);c.drawRect(rect.left,rect.top+dp(3),rect.right,rect.bottom+dp(3),paint);
+            for(int edge=5;edge>0;edge--){
+                paint.setColor(0x05091e41);float e=dp(edge);
+                c.drawRoundRect(rect.left-e,rect.top-e+dp(3),rect.right+e,rect.bottom+e+dp(3),e,e,paint);
+            }
             paint.setColor(Color.WHITE);c.drawBitmap(bitmap,null,rect,paint);
             if(path.size()>1){
                 boolean mark=tool.equals("Highlight");paint.setColor(mark?0x66ffca00:0xff1e3788);

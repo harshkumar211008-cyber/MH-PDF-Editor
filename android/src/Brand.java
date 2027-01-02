@@ -10,6 +10,7 @@ final class Brand extends View {
     final Bitmap wordmark;
     final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
     float progress=1;
+    boolean lightText;
     final boolean animate;
     ValueAnimator animation;
     Brand(Context ctx,boolean intro){
@@ -42,7 +43,9 @@ final class Brand extends View {
           new RectF(left,top+h-size,left+size,top+h),paint);
         c.restore();
         c.save();c.clipRect(h,top,h+(w-h)*slide,top+h);
+        if(lightText)paint.setColorFilter(new PorterDuffColorFilter(Color.WHITE,PorterDuff.Mode.SRC_IN));
         c.drawBitmap(wordmark,null,new RectF(0,top,w,top+h),paint);c.restore();
+        paint.setColorFilter(null);
         if(stroke>0&&stroke<1){
             Path path=new Path();path.moveTo(.30f*w,top+h*.87f);
             path.quadTo(.6f*w,top+h*.74f,.97f*w,top+h*.8f);

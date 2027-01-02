@@ -9,7 +9,7 @@ import static com.mh.pdfeditor.Main.*;
 
 // Shared, density-independent controls for the workspace and the editor.
 final class Design {
-    static final int PAGE=0xfff5f6fa,GRAY=0xff56637a,LINE=0xffe4e8f0,
+    static final int PAGE=0xfff6f7fa,GRAY=0xff536078,LINE=0xffe4e8f0,
         BLUE=0xff2857c6,GREEN=0xff087969,VIOLET=0xff6f45c2,AMBER=0xffab5200;
     final Main m;
     Design(Main m){this.m=m;}
@@ -47,11 +47,30 @@ final class Design {
     }
     Button card(String name,int id,int color,Runnable action){
         Button b=m.button(name,false,action);compact(b,13);
-        b.setPadding(m.dp(10),m.dp(9),m.dp(5),m.dp(9));
+        b.setMaxLines(3);b.setPadding(m.dp(10),m.dp(9),m.dp(5),m.dp(9));
         b.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
         b.setCompoundDrawablePadding(m.dp(9));
         b.setCompoundDrawables(glyph(id,color,21),null,null,null);
         b.setMinHeight(m.dp(58));background(b,WHITE,14,true);return b;
+    }
+    static final String[] STYLES={"Studio","Midnight","Compact"};
+    static final int NIGHT=0xff101725,PANEL=0xff1d293c,MUTED=0xffbdcbe0,ROSE=0xffff8a98;
+    boolean night,dense;
+    String style(){return m.getSharedPreferences("appearance",0).getString("home","Studio");}
+    void surface(boolean home){
+        String name=style();
+        night=home&&name.equals("Midnight");dense=home&&name.equals("Compact");
+        int color=night?NIGHT:PAGE;
+        m.root.setBackgroundColor(color);m.status.setTextColor(night?WHITE:INK);
+        Window w=m.getWindow();w.setStatusBarColor(color);w.setNavigationBarColor(night?NIGHT:WHITE);
+        int lights=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        int flags=w.getDecorView().getSystemUiVisibility();
+        w.getDecorView().setSystemUiVisibility(night?flags&~lights:flags|lights);
+    }
+    void homeButton(Button b){
+        if(!night)return;
+        background(b,PANEL,14,false);b.setTextColor(WHITE);
+        for(Drawable icon:b.getCompoundDrawables())if(icon!=null)icon.setTint(0xffaccaff);
     }
     android.app.AlertDialog settings;
     LinearLayout updatesCard;
@@ -61,6 +80,14 @@ final class Design {
         int position=home.indexOfChild(updatesCard);
         LinearLayout content=m.col();
         content.setPadding(m.dp(16),0,m.dp(16),m.dp(8));
+        title(content,"Home design");
+        RadioGroup choices=new RadioGroup(m);content.addView(choices,m.match,m.wrap);
+        for(String name:STYLES){
+            RadioButton radio=new RadioButton(m);radio.setId(View.generateViewId());radio.setTag("style-"+name);
+            radio.setText(name);radio.setMinHeight(m.dp(48));radio.setTextColor(INK);
+            radio.setButtonTintList(ColorStateList.valueOf(RED));
+            choices.addView(radio,m.match,m.wrap);radio.setChecked(style().equals(name));
+        }
         title(content,"Scanning");
         Switch paper=new Switch(m);paper.setTag("letter");
         paper.setText("Use Letter paper instead of A4");
@@ -74,7 +101,7 @@ final class Design {
         // Keep one set of controls so pending checks update the visible status.
         LinearLayout controls=updatesCard;
         home.removeView(controls);content.addView(controls,m.match,m.wrap);
-        TextView version=m.label("MH PDF Editor 1.5.0",13,false);
+        TextView version=m.label("MH PDF Editor 1.5.1",13,false);
         version.setTextColor(GRAY);content.addView(version,m.match,m.wrap);
         ScrollView scroll=new ScrollView(m);scroll.addView(content);
         settings=new android.app.AlertDialog.Builder(m).setTitle("Settings").setView(scroll)
@@ -85,36 +112,98 @@ final class Design {
             settings=null;
         });
         settings.show();
+        settings.getButton(-1).setOnClickListener(v->{
+            RadioButton chosen=choices.findViewById(choices.getCheckedRadioButtonId());
+            String next=chosen==null?style():chosen.getText().toString();
+            boolean changed=!next.equals(style());
+            settings.dismiss();
+            if(changed){
+                m.getSharedPreferences("appearance",0).edit().putString("home",next).apply();
+                m.home(false);
+            }
+        });
     }
     void header(LinearLayout box,boolean intro){
         LinearLayout row=m.row();
-        row.addView(new Brand(m,intro),m.dp(162),m.dp(54));row.addView(new View(m),new LinearLayout.LayoutParams(0,1,1));
+        Brand brand=new Brand(m,intro);
+        brand.lightText=night;
+        row.addView(brand,m.dp(dense?145:162),m.dp(dense?48:54));row.addView(new View(m),new LinearLayout.LayoutParams(0,1,1));
         Button setup=icon(R.drawable.mh_settings2,"Settings",this::showSettings);setup.setTag("settings");
-        background(setup,WHITE,16,true);row.addView(setup,m.dp(48),m.dp(48));
-        box.addView(row);vertical(box,14);
-        Button open=m.button("Open PDF",true,()->m.pick(OPEN));compact(open,19);
-        open.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-        open.setPadding(m.dp(22),m.dp(15),m.dp(20),m.dp(15));open.setMinHeight(m.dp(74));
-        open.setCompoundDrawables(glyph(R.drawable.mh_folderopen,WHITE,30),null,glyph(R.drawable.mh_arrowupright,WHITE,24),null);
-        open.setCompoundDrawablePadding(m.dp(14));
-        GradientDrawable hero=new GradientDrawable(GradientDrawable.Orientation.BL_TR,new int[]{0xffbd1230,0xffe5243a});
-        hero.setCornerRadius(m.dp(21));open.setBackground(new RippleDrawable(ColorStateList.valueOf(0x44ffffff),hero,null));
-        box.addView(open,m.match,m.wrap);vertical(box,12);
-        LinearLayout actions=m.row();
-        m.fill(actions,tile("New PDF",R.drawable.mh_fileplus,RED,()->new Workspace(m).create()));space(actions,7);
-        m.fill(actions,tile("Scan to PDF",R.drawable.mh_scanline,BLUE,m::camera));space(actions,7);
-        m.fill(actions,tile("Photo to PDF",R.drawable.mh_images,GREEN,()->m.pick(PHOTO)));space(actions,7);
-        m.fill(actions,tile("Merge PDFs",R.drawable.mh_filestack,VIOLET,()->m.pick(MERGE)));
-        box.addView(actions);
-        vertical(box,8);
-        box.addView(card("Scan shortcuts  ·  ID, passport & collage",R.drawable.mh_scanline,BLUE,()->Studio.shortcuts(m)),m.match,m.wrap);
+        background(setup,WHITE,16,true);homeButton(setup);row.addView(setup,m.dp(48),m.dp(48));
+        box.addView(row);vertical(box,dense?6:14);
+        LinearLayout primary=m.row();
+        m.fill(primary,hero("Open PDF",false,()->m.pick(OPEN)));space(primary,12);
+        m.fill(primary,hero("Scan to PDF",true,m::camera));box.addView(primary,m.match,m.wrap);
+        vertical(box,12);
+        LinearLayout actions=m.row();actions.setBackground(m.bg(night?PANEL:WHITE,20));
+        actions.setPadding(m.dp(2),m.dp(3),m.dp(2),m.dp(3));
+        m.fill(actions,shortcut("New PDF",R.drawable.mh_fileplus,BLUE,()->new Workspace(m).create()));
+        m.fill(actions,shortcut("Photo to PDF",R.drawable.mh_images,GREEN,()->m.pick(PHOTO)));
+        m.fill(actions,shortcut("Merge PDFs",R.drawable.mh_filestack,VIOLET,()->m.pick(MERGE)));
+        m.fill(actions,shortcut("Scan modes",R.drawable.mh_grid2x2,AMBER,()->Studio.shortcuts(m)));
+        box.addView(actions,m.match,m.wrap);
+    }
+    Button shortcut(String title,int icon,int color,Runnable action){
+        Button b=tile(title,icon,color,action);background(b,WHITE,16,false);
+        homeButton(b);b.setMinHeight(m.dp(dense?64:82));b.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+        b.setPadding(m.dp(2),m.dp(10),m.dp(2),m.dp(4));b.setMaxLines(3);
+        if(title.equals("Scan modes"))b.setTooltipText("ID card, passport, book and collage");
+        return b;
+    }
+    Button hero(String name,boolean scan,Runnable action){
+        if(dense){
+            Button quick=m.button(name,true,action);compact(quick,14);quick.setMinHeight(m.dp(56));
+            quick.setCompoundDrawables(glyph(scan?R.drawable.mh_scanline:R.drawable.mh_folderopen,WHITE,20),null,null,null);
+            quick.setPadding(m.dp(12),m.dp(6),m.dp(10),m.dp(6));background(quick,scan?INK:RED,14,false);
+            return quick;
+        }
+        Button b=new Button(m){
+            protected void onSizeChanged(int w,int h,int oldW,int oldH){
+                super.onSizeChanged(w,h,oldW,oldH);
+                if(w==oldW)return;
+                Drawable icon=glyph(scan?R.drawable.mh_scanline:R.drawable.mh_folderopen,WHITE,24);
+                LayerDrawable mark=new LayerDrawable(new Drawable[]{icon});
+                mark.setLayerGravity(0,Gravity.START|Gravity.TOP);
+                mark.setLayerSize(0,m.dp(24),m.dp(24));
+                mark.setBounds(0,0,Math.max(m.dp(24),w-getPaddingLeft()-getPaddingRight()),m.dp(24));
+                setCompoundDrawables(null,mark,null,null);
+            }
+            final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+            protected void onDraw(Canvas c){
+                c.save();c.translate(getWidth()-m.dp(46),m.dp(33));
+                c.scale(m.dp(100)/100f,m.dp(100)/100f);
+                p.setStyle(Paint.Style.FILL);p.setColor(0x16ffffff);
+                c.drawCircle(8,-12,51,p);c.drawCircle(8,-12,38,p);
+                c.rotate(scan?9:14);
+                p.setColor(0x55ffffff);c.drawRoundRect(-15,-19,14,18,4,4,p);
+                c.rotate(scan?-9:-25);
+                p.setColor(0xfaffffff);c.drawRoundRect(-11,-16,13,16,3,3,p);
+                p.setColor(scan?0xff6483af:0xffdb3b4a);
+                for(int i=0;i<4;i++)c.drawRoundRect(-6,-10+i*5,i==3?3:8,-8+i*5,1,1,p);
+                if(scan){
+                    p.setColor(0xff55e2cd);c.drawRoundRect(-22,-1,22,2,1,1,p);
+                }
+                c.restore();super.onDraw(c);
+            }
+        };
+        b.setText(name);b.setAllCaps(false);b.setTextColor(WHITE);b.setTextSize(17);
+        b.setTypeface(Typeface.DEFAULT_BOLD);b.setStateListAnimator(null);
+        b.setGravity(Gravity.BOTTOM|Gravity.START);b.setMinHeight(m.dp(112));
+        b.setPadding(m.dp(15),m.dp(16),m.dp(8),m.dp(14));b.setCompoundDrawablePadding(m.dp(20));
+        b.setOnClickListener(v->{if(!m.busy)action.run();});
+        GradientDrawable base=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            scan?new int[]{night?0xff315989:0xff263951,night?0xff21416a:0xff101c32}:new int[]{0xffed3548,0xffc41026});
+        base.setCornerRadius(m.dp(20));
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff),base,null));
+        b.setClipToOutline(true);
+        return b;
     }
     void updateArea(LinearLayout box){
         vertical(box,18);
         LinearLayout card=m.col();card.setPadding(m.dp(12),m.dp(4),m.dp(12),m.dp(12));
-        card.setBackground(m.bg(WHITE,18));m.updates.controls(card);updatesCard=card;box.addView(card);
-        TextView version=m.label("MH PDF Editor 1.5.0  ·  On-device editing",12,false);
-        version.setTextColor(GRAY);version.setPadding(0,m.dp(14),0,m.dp(8));box.addView(version);
+        card.setBackground(m.bg(night?PANEL:WHITE,18));m.updates.controls(card);updatesCard=card;box.addView(card);
+        TextView version=m.label("MH PDF Editor 1.5.1  ·  On-device editing",12,false);
+        version.setTextColor(night?MUTED:GRAY);version.setPadding(0,m.dp(14),0,m.dp(8));box.addView(version);
     }
     Button undo,redo,previous,next;
     void top(){
@@ -140,9 +229,9 @@ final class Design {
         bar.addView(icon(R.drawable.mh_maximize,"Fit page",()->m.paper.fit()));
         bar.addView(icon(R.drawable.mh_printer,"Print",()->m.finishTyping(()->Printing.choose(m))));
         Button all=m.button("All tools",false,m::more);compact(all,13);
-        all.setTextColor(RED);all.setPadding(m.dp(9),m.dp(6),m.dp(9),m.dp(6));
-        all.setCompoundDrawables(glyph(R.drawable.mh_grid2x2,RED,16),null,null,null);
-        background(all,0xffffedf0,13,false);bar.addView(all);m.root.addView(bar,m.match,m.wrap);
+        all.setTextColor(WHITE);all.setPadding(m.dp(9),m.dp(6),m.dp(9),m.dp(6));
+        all.setCompoundDrawables(glyph(R.drawable.mh_grid2x2,WHITE,16),null,null,null);
+        background(all,INK,13,false);bar.addView(all);m.root.addView(bar,m.match,m.wrap);
         View divider=new View(m);divider.setBackgroundColor(LINE);m.root.addView(divider,m.match,m.dp(1));
     }
     void state(){
@@ -169,6 +258,9 @@ final class Design {
             case "Add photo page":return R.drawable.mh_fileimage;
             case "Delete":return R.drawable.mh_trash2;
             case "Rotate":return R.drawable.mh_rotatecw;
+            case "Page ranges":return R.drawable.mh_filestack;
+            case "Watermark":return R.drawable.mh_filetext;
+            case "Go to page":return R.drawable.mh_arrowupright;
             case "Find text":return R.drawable.mh_search;
             case "Fit":return R.drawable.mh_maximize;
             case "Print":case "Direct USB print":return R.drawable.mh_printer;
@@ -179,10 +271,10 @@ final class Design {
     Button tool(String name){
         boolean active=m.tool.equals(name);
         Button b=m.button(name,false,()->m.finishTyping(()->m.select(name)));compact(b,12);
-        b.setSelected(active);b.setTextColor(active?RED:GRAY);
-        b.setCompoundDrawables(null,glyph(symbol(name),active?RED:GRAY,22),null,null);
+        b.setSelected(active);b.setTextColor(active?WHITE:GRAY);
+        b.setCompoundDrawables(null,glyph(symbol(name),active?WHITE:GRAY,22),null,null);
         b.setPadding(m.dp(9),m.dp(9),m.dp(9),m.dp(9));b.setMinWidth(m.dp(68));
-        background(b,active?0xffffedf0:WHITE,14,false);
+        background(b,active?RED:WHITE,14,false);
         return b;
     }
 }

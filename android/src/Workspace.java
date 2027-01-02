@@ -128,28 +128,83 @@ final class Workspace {
                 String text=field.getText().toString();m.modify(()->Pdf.watermark(m.data,text));
             }).show();
     }
-    void tools(){
-        ScrollView scroll=new ScrollView(m);LinearLayout box=m.col();scroll.addView(box);
-        box.setPadding(m.dp(14),0,m.dp(14),m.dp(12));
-        AlertDialog menu=new AlertDialog.Builder(m).setTitle("All tools").setView(scroll).setNegativeButton("Close",null).create();
-        group(menu,box,"Read","View","Find text","Go to page","Fit");
-        group(menu,box,"Edit","Add text","Edit text","Draw","Highlight","Table","Sign","Comment","Comments");
-        group(menu,box,"Pages","Page ranges","Move","Duplicate","Rotate","Delete","Scan","Add photo page");
-        group(menu,box,"Output","Watermark","Compress","Print","Direct USB print","Save copy");
-        menu.show();
-        android.view.Window window=menu.getWindow();
-        if(window!=null){
-            window.setGravity(Gravity.BOTTOM);window.setBackgroundDrawable(m.bg(Design.PAGE,22));
-            window.setLayout(m.match,Math.min((int)(m.getResources().getDisplayMetrics().heightPixels*.84),m.dp(760)));
+    AlertDialog palette;
+    static final String[][] GROUPS={
+        {"Edit","Add text","Edit text","Table","Sign"},
+        {"Annotate","Draw","Highlight","Comment","Comments"},
+        {"Pages","Page ranges","Move","Duplicate","Rotate","Scan","Add photo page","Delete"},
+        {"Read","View","Find text","Go to page","Fit"},
+        {"Output","Watermark","Compress","Print","Direct USB print","Save copy"}
+    };
+    static String aliases(String name){
+        switch(name){
+            case "Page ranges":return "extract remove keep multiple split";
+            case "Compress":return "resize size kb mb reduce shrink";
+            case "Add photo page":return "image picture import";
+            case "Direct USB print":return "printer cable";
+            case "Edit text":return "replace change font";
+            case "Find text":return "search";
+            case "Sign":return "signature";
+            case "Comment":return "note";
+            default:return "";
         }
     }
-    void group(AlertDialog menu,LinearLayout box,String title,String... items){
-        TextView heading=m.label(title,15,true);heading.setTextColor(Main.RED);heading.setGravity(Gravity.START);
-        heading.setPadding(0,m.dp(12),0,m.dp(4));box.addView(heading);
-        LinearLayout row=null;
-        for(int i=0;i<items.length;i++){
-            if(i%2==0){row=m.row();row.setPadding(0,0,0,m.dp(6));box.addView(row);}else m.design.space(row,7);
-            String name=items[i];m.fill(row,m.design.card(name,m.design.symbol(name),name.equals("Delete")?Main.RED:Design.GRAY,()->{menu.dismiss();run(name);}));
+    void tools(){
+        LinearLayout surface=m.col();
+        surface.setPadding(m.dp(16),m.dp(14),m.dp(16),0);
+        LinearLayout head=m.row();surface.addView(head);
+        TextView title=m.label("All tools",21,true);title.setGravity(Gravity.START);
+        m.fill(head,title);
+        Button close=m.button("Close",false,()->palette.dismiss());close.setTextColor(Main.RED);
+        m.design.background(close,0,10,false);head.addView(close);
+        EditText query=new EditText(m);query.setTag("tool-query");
+        query.setHint("Find a tool");query.setTextSize(16);query.setSingleLine();
+        query.setTextColor(Main.INK);query.setHintTextColor(Design.GRAY);
+        query.setPadding(m.dp(14),0,m.dp(10),0);
+        query.setCompoundDrawables(m.design.glyph(R.drawable.mh_search,Design.GRAY,20),null,null,null);
+        query.setCompoundDrawablePadding(m.dp(10));m.design.background(query,Main.WHITE,16,true);
+        surface.addView(query,m.match,m.dp(50));
+        ScrollView scroll=new ScrollView(m);LinearLayout box=m.col();scroll.addView(box);
+        surface.addView(scroll,new LinearLayout.LayoutParams(m.match,0,1));
+        palette=new AlertDialog.Builder(m).setView(surface).create();
+        Runnable refresh=()->{
+            String term=query.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+            box.removeAllViews();
+            for(String[] group:GROUPS){
+                LinearLayout row=null;int count=0;
+                for(int i=1;i<group.length;i++){
+                    String name=group[i];
+                    String keywords=group[0]+" "+name+" "+aliases(name);
+                    if(!keywords.toLowerCase(java.util.Locale.ROOT).contains(term))continue;
+                    if(count==0)m.design.title(box,group[0]);
+                    if(count++%2==0){
+                        row=m.row();row.setPadding(0,0,0,m.dp(7));box.addView(row);
+                    }else m.design.space(row,8);
+                    int color=name.equals(m.tool)||name.equals("Delete")?Main.RED:Design.BLUE;
+                    Button card=m.design.card(name,m.design.symbol(name),color,()->{palette.dismiss();run(name);});
+                    if(name.equals(m.tool)){card.setSelected(true);m.design.background(card,Main.LIGHT,14,false);}
+                    m.fill(row,card);
+                }
+            }
+            if(box.getChildCount()==0){
+                TextView empty=m.label("No matching tools. Try “text” or “pages”.",15,false);
+                empty.setTag("no-results");empty.setPadding(0,m.dp(32),0,m.dp(20));box.addView(empty);
+                Button clear=m.button("Clear search",false,()->query.setText(""));box.addView(clear,m.match,m.wrap);
+            }
+            m.design.vertical(box,24);scroll.scrollTo(0,0);
+        };
+        query.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int i,int n,int a){}
+            public void afterTextChanged(android.text.Editable e){refresh.run();}
+            public void onTextChanged(CharSequence s,int i,int n,int a){}
+        });
+        refresh.run();palette.show();
+        android.view.Window window=palette.getWindow();
+        if(window!=null){
+            window.setGravity(Gravity.BOTTOM);window.setBackgroundDrawable(m.bg(Design.PAGE,22));
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);
+            window.setLayout(Math.min(m.dp(640),m.getResources().getDisplayMetrics().widthPixels),
+                Math.min((int)(m.getResources().getDisplayMetrics().heightPixels*.87),m.dp(780)));
         }
     }
     void run(String name){

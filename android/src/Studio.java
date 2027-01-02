@@ -79,7 +79,7 @@ final class Studio {
     }
     void reset(){
         stop();lens=null;
-        box=m.col();box.setBackgroundColor(0xff16171b);
+        box=m.col();box.setBackgroundColor(0xff101722);
         box.setPadding(m.dp(8),m.dp(4),m.dp(8),m.dp(8));
         box.setOnApplyWindowInsetsListener((v,in)->{
             if(android.os.Build.VERSION.SDK_INT>=30){
@@ -96,7 +96,10 @@ final class Studio {
     Button button(String title,boolean selected,Runnable job){
         Button b=m.button(title,selected,job);b.setTextSize(13);b.setTextColor(Color.WHITE);
         b.setMinHeight(m.dp(48));b.setPadding(m.dp(5),0,m.dp(5),0);
-        if(!selected)b.setBackground(m.bg(0xff27292f,14));return b;
+        b.setSelected(selected);b.setStateListAnimator(null);
+        m.design.background(b,selected?Main.RED:Color.TRANSPARENT,14,false);
+        if(title.equals("Delete"))b.setTextColor(0xffff909c);
+        return b;
     }
     void action(LinearLayout row,String title,Runnable job){m.fill(row,button(title,false,job));}
     void center(View v){box.addView(v,new LinearLayout.LayoutParams(-1,0,1));}
@@ -153,7 +156,12 @@ final class Studio {
         LinearLayout controls=m.row();box.addView(controls);
         action(controls,pages.isEmpty()?"Close":"Back",this::back);
         Button shutter=button("●",true,()->lens.shoot());shutter.setTextSize(36);shutter.setContentDescription("Capture page");
-        controls.addView(shutter,m.dp(74),m.dp(68));
+        android.graphics.drawable.GradientDrawable ring=m.bg(Main.RED,36);
+        ring.setStroke(m.dp(3),Color.WHITE);
+        shutter.setBackground(new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x44ffffff),ring,null));
+        shutter.setText("");controls.setPadding(0,m.dp(8),0,m.dp(4));
+        controls.addView(shutter,m.dp(66),m.dp(66));
         if(pages.isEmpty())action(controls,"Photos",()->m.pick(Main.PHOTO));
         else{
             Button next=button("Review "+pages.size()+" ›",false,this::back);
@@ -243,7 +251,11 @@ final class Studio {
     }
     void control(LinearLayout row,String name,boolean enabled,Runnable action){
         Button b=button(name,false,action);b.setEnabled(enabled);b.setAlpha(enabled?1:.38f);
-        row.addView(b,m.dp(72),m.dp(48));
+        int icon=name.equals("Undo")?R.drawable.mh_undo2:name.equals("Redo")?R.drawable.mh_redo2:
+            name.equals("Earlier")?R.drawable.mh_chevronleft:name.equals("Later")?R.drawable.mh_chevronright:R.drawable.mh_images;
+        b.setCompoundDrawables(null,m.design.glyph(icon,Color.WHITE,18),null,null);
+        b.setCompoundDrawablePadding(m.dp(2));b.setTextSize(12);
+        row.addView(b,m.dp(69),m.dp(52));
     }
     void review(){
         reset();
@@ -256,11 +268,15 @@ final class Studio {
         }
         Sheet s=pages.get(index);
         LinearLayout bar=m.row();box.addView(bar);
-        bar.addView(button("×",false,this::back));
+        Button close=button("×",false,this::back);
+        close.setTextSize(23);close.setContentDescription("Leave review");bar.addView(close);
         Button title=button(name,false,this::rename);title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        m.fill(bar,title);bar.addView(button("Done",true,this::finish));
+        title.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+        title.setTooltipText("Rename scan");title.setTextSize(15);
+        m.fill(bar,title);bar.addView(button("Done",true,this::finish),m.dp(76),m.dp(48));
         HorizontalScrollView strip=new HorizontalScrollView(m);
         LinearLayout edits=m.row();strip.addView(edits);box.addView(strip);
+        strip.setFillViewport(true);edits.setGravity(Gravity.CENTER);
         control(edits,"Undo",!history.past.isEmpty(),()->history.travel(this,false));
         control(edits,"Redo",!history.future.isEmpty(),()->history.travel(this,true));
         if(pages.size()>1){
@@ -269,6 +285,7 @@ final class Studio {
         }
         if(available()>0)control(edits,"Import",true,()->m.pick(Main.PHOTO));
         ImageView preview=new ImageView(m);preview.setScaleType(ImageView.ScaleType.FIT_CENTER);center(preview);
+        preview.setPadding(m.dp(4),m.dp(6),m.dp(4),m.dp(6));
         preview.setContentDescription("Tap to inspect scan. Swipe to change page.");
         preview.setOnClickListener(v->{if(!m.busy)inspect(s);});
         preview.setOnTouchListener(new View.OnTouchListener(){
@@ -282,9 +299,11 @@ final class Studio {
                 return true;
             }
         });
-        progress=label("Preparing preview…");box.addView(progress);
+        progress=label("Preparing preview…");progress.setTextSize(12);progress.setTextColor(0xffbdcbe0);box.addView(progress);
         LinearLayout nav=m.row();box.addView(nav);
         Button prev=button("‹",false,()->move(-1)),next=button("›",false,()->move(1));
+        prev.setContentDescription("Previous scan");next.setContentDescription("Next scan");
+        prev.setTextSize(23);next.setTextSize(23);nav.setBackground(m.bg(0xff202c3f,16));
         prev.setEnabled(index>0);prev.setAlpha(index>0?1:.35f);
         next.setEnabled(index+1<pages.size());next.setAlpha(next.isEnabled()?1:.35f);
         nav.addView(prev);m.fill(nav,label((index+1)+" / "+pages.size()));nav.addView(next);
@@ -293,6 +312,7 @@ final class Studio {
             if(mode==0)m.letter=!m.letter;else layout=!layout;review();
         });
         CheckBox check=new CheckBox(dialog.getContext());check.setText("Apply filter to all");check.setChecked(all);
+        check.setTextSize(13);check.setTextColor(Color.WHITE);
         check.setOnCheckedChangeListener((v,on)->{
             if(m.busy){v.setChecked(all);return;}
             history.save(this);all=on;if(on){for(Sheet q:pages)q.filter=s.filter;review();}
@@ -322,18 +342,32 @@ final class Studio {
                 history.save(this);for(Sheet q:pages)if(all||q==s)q.filter=k;
                 review();
             });
-            f.setTag(k);filters.addView(f,m.dp(86),m.dp(78));
+            f.setTextSize(12);f.setTag(k);
+            LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(m.dp(84),m.dp(78));
+            params.rightMargin=m.dp(6);
+            if(s.filter!=k)m.design.background(f,0xff202c3f,14,false);
+            filters.addView(f,params);
             if(s.filter==k)f.post(()->scroller.scrollTo(f.getLeft()-m.dp(115),0));
         }
         LinearLayout tools=m.row();lower.addView(tools);
         action(tools,"Retake",()->{replace=index;capture(false);});
-        if(pages.size()<max())action(tools,"+ Add",()->capture(false));
-        action(tools,"↶ Left",()->{history.save(this);s.turns++;layout=false;review();});
+        if(pages.size()<max())action(tools,"Add",()->capture(false));
+        action(tools,"Rotate",()->{history.save(this);s.turns++;layout=false;review();});
         action(tools,"Crop",()->crop(s));
         action(tools,"Delete",()->new AlertDialog.Builder(m).setTitle("Delete this scan?")
             .setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,i)->{
                 removeCurrent();
             }).show());
+        tools.setPadding(0,m.dp(5),0,0);
+        for(int i=0;i<tools.getChildCount();i++){
+            Button b=(Button)tools.getChildAt(i);
+            String action=b.getText().toString();
+            int icon=action.equals("Retake")?R.drawable.mh_scanline:action.equals("Add")?R.drawable.mh_plus:
+                action.equals("Crop")?R.drawable.mh_maximize:action.equals("Delete")?R.drawable.mh_trash2:R.drawable.mh_rotateleft;
+            if(action.equals("Rotate"))b.setContentDescription("Rotate left 90 degrees");
+            b.setCompoundDrawables(null,m.design.glyph(icon,b.getCurrentTextColor(),19),null,null);
+            b.setCompoundDrawablePadding(m.dp(3));b.setTextSize(12);
+        }
         m.work("Preview…",()->new android.util.Pair<>(preview(s,650),s.samples()),pair->{
             Bitmap b=pair.first;
             for(int i=0;i<filters.getChildCount();i++){

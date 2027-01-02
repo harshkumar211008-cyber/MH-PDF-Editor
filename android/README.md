@@ -54,3 +54,14 @@ In 1.4.1 tap Add text and tap the page to type directly. Choose Edit text and ta
 - Scan documents or import up to 30 photos. Review the crop, move pages with Earlier and Later, undo and redo changes, and tap a preview to inspect details. Automatic cropping prioritizes the main paper region.
 - In Output choose Compact (100 dpi), Balanced (150 dpi) or Print (200 dpi). Enable Preserve proportions for 5 mm margins on document scans. The scan is an image PDF.
 - Open All tools → Page ranges and enter 1-3, 5 to keep, delete or rotate selected pages. Use Save copy to export.
+
+## Android 1.5.1
+On Home, open Settings → Home design, select a layout and tap Done.
+
+- Studio is the default, with large Open PDF and Scan to PDF buttons and recent files near the top.
+- Midnight gives Home a dark background and lighter controls. The PDF page keeps its original colors.
+- Compact puts conversions first and shows up to four recent files before Show all.
+
+Recent files show the page you can resume on. Open a PDF and tap All tools to search for actions like extract or resize. Scan review now identifies the selected filter and separates page controls from editing actions.
+
+Build 10 updates both Android 1.5.0 and the 1.5.1 preview. Enable Automatic updates on Home or tap Check for updates. Android may ask you to confirm installation.
