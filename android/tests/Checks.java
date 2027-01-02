@@ -495,6 +495,16 @@ public final class Checks extends Instrumentation {
             require(split[0].corners[2]==split[1].corners[0]&&split[1].corners[2]==corners[2],"Book seam");
             for(Sheet half:split)half.dispose();
             a.dispose();
+            Bitmap clutter=photo.copy(Bitmap.Config.ARGB_8888,true);
+            Paint bright=new Paint();bright.setColor(Color.WHITE);
+            new Canvas(clutter).drawRect(2,2,38,38,bright);
+            float[] stable=Scan.detect(clutter);
+            require(Math.abs(stable[0]-65)<6&&Math.abs(stable[1]-55)<6,"Ignore disconnected bright objects");
+            clutter.eraseColor(Color.rgb(222,222,222));
+            new Canvas(clutter).drawRect(100,130,650,820,bright);
+            float[] pale=Scan.detect(clutter);
+            require(Math.abs(pale[0]-100)<6&&Math.abs(pale[1]-130)<6,"Low contrast paper edge");
+            clutter.recycle();
             Bitmap clean=Scan.correct(photo,corners,0,false);
             require(clean.getPixel(10,10)==Color.WHITE,"paper background");
             byte[] scans=Pdf.photo(table,clean,false);
