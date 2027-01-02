@@ -52,12 +52,17 @@ final class Pdf {
     static byte[] mark(byte[] data,int index,List<float[]> path,String text,int face,int flags,float size,boolean highlight,Bitmap fallback)throws IOException{
         try(PDDocument d=PDDocument.load(data)){
             PDPage p=d.getPage(index);
+            boolean restore=p.hasContents();
+            float[] bounds=new float[4];
             try(PDPageContentStream s=new PDPageContentStream(d,p,PDPageContentStream.AppendMode.APPEND,true,true)){
                 float[] dims=orient(s,p);
                 float x=path.get(0)[0]*dims[0],y=(1-path.get(0)[1])*dims[1];
                 if(text!=null){
+                    float width=0,height=0;
                     if(fallback!=null){
                         float w=fallback.getWidth()/3f,h=fallback.getHeight()/3f;
+                        width=w;height=h;
+                        if(w>dims[0]||h>y)throw new IOException("Use smaller text or move up the page.");
                         s.drawImage(LosslessFactory.createFromImage(d,fallback),Math.min(x,dims[0]-w),Math.max(0,y-h),w,h);
                     }else{
                         PDFont f=font(face,flags);
@@ -65,6 +70,7 @@ final class Pdf {
                             y-=size;
                             float w=f.getStringWidth(row)*size/1000;
                             if(y<0||w>dims[0])throw new IOException("Use smaller text or move up the page.");
+                            width=Math.max(width,w);height+=size*1.3f;
                             float left=Math.min(x,dims[0]-w);line(s,f,size,left,y,row);
                             for(int flag:new int[]{4,8})if((flags&flag)!=0){
                                 float l=y+size*(flag==4?-.1f:.32f);
@@ -73,6 +79,7 @@ final class Pdf {
                             y-=size*.3f;
                         }
                     }
+                    bounds=new float[]{Math.min(x,dims[0]-width)/dims[0],path.get(0)[1],width/dims[0],height/dims[1]};
                 }else{
                     if(highlight){
                         PDExtendedGraphicsState alpha=new PDExtendedGraphicsState();alpha.setStrokingAlphaConstant(.38f);
@@ -82,6 +89,7 @@ final class Pdf {
                     for(float[] pos:path)s.lineTo(pos[0]*dims[0],(1-pos[1])*dims[1]);s.stroke();
                 }
             }
+            if(text!=null)Label.tag(p,text,bounds[0],bounds[1],bounds[2],bounds[3],face,flags,(int)size,restore);
             return save(d);
         }
     }
@@ -137,11 +145,14 @@ final class Pdf {
         }
     }
     static void appendPhoto(PDDocument doc,Bitmap bmp,boolean letter)throws IOException{
+            appendPhoto(doc,bmp,letter,.94f);
+    }
+    static void appendPhoto(PDDocument doc,Bitmap bmp,boolean letter,float quality)throws IOException{
             PDRectangle r=letter?PDRectangle.LETTER:PDRectangle.A4;
             if(bmp.getWidth()>bmp.getHeight())r=new PDRectangle(r.getHeight(),r.getWidth());
             PDPage page=new PDPage(r);doc.addPage(page);
             try(PDPageContentStream s=new PDPageContentStream(doc,page)){
-                s.drawImage(JPEGFactory.createFromImage(doc,bmp,.94f),0,0,r.getWidth(),r.getHeight());
+                s.drawImage(JPEGFactory.createFromImage(doc,bmp,quality),0,0,r.getWidth(),r.getHeight());
             }
     }
     static byte[] compress(byte[] data,long limit)throws IOException{

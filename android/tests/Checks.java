@@ -115,6 +115,15 @@ public final class Checks extends Instrumentation {
         }
         runOnMainSync(()->m.travel(m.past,m.future));idle(m);
     }
+    void tapLabel(Main m)throws Exception{
+        runOnMainSync(()->{
+            RectF r=m.paper.rect;
+            for(int act:new int[]{0,1}){
+                android.view.MotionEvent e=android.view.MotionEvent.obtain(0,10,act,r.left+r.width()*.36f,r.top+r.height()*.56f,0);
+                m.paper.dispatchTouchEvent(e);e.recycle();
+            }
+        });idle(m);
+    }
     void inlineTyping(Main m)throws Exception{
         runOnMainSync(()->{
             m.select("Add text");
@@ -145,9 +154,104 @@ public final class Checks extends Instrumentation {
         try(PDDocument d=PDDocument.load(m.data)){
             require(Pdf.strings(d.getPage(0),-1,null,d).contains("Direct sample"),"Inline text missing");
         }
+        runOnMainSync(()->{
+            m.type(0,0,new float[]{.5f,.66f});m.entry.setText("Second label");m.finishTyping(null);
+        });idle(m);
+        tapLabel(m);
+        require(m.entry!=null&&m.entry.getText().toString().equals("Direct sample"),"Add text must reopen the earlier label");
+        runOnMainSync(()->{m.entry.getText().delete(6,13);m.finishTyping(null);});idle(m);
+        try(PDDocument d=PDDocument.load(m.data)){
+            List<String> labels=Pdf.strings(d.getPage(0),-1,null,d);
+            require(labels.contains("Direct")&&labels.contains("Second label")&&!labels.contains("Direct sample"),"Partial label update");
+        }
+        tapLabel(m);
+        runOnMainSync(()->{m.entry.setText("");m.finishTyping(null);});idle(m);
+        try(PDDocument d=PDDocument.load(m.data)){
+            List<String> labels=Pdf.strings(d.getPage(0),-1,null,d);
+            require(!labels.contains("Direct")&&labels.contains("Second label"),"Delete one label");
+        }
+        for(int i=0;i<3;i++){runOnMainSync(()->m.travel(m.past,m.future));idle(m);}
         runOnMainSync(()->m.travel(m.past,m.future));idle(m);
         runOnMainSync(()->{m.type(50,60,new float[]{.3f,.4f});m.entry.setText("Cancel sample");m.discard();});
         require(m.past.isEmpty()&&m.entry==null,"Cancel must discard without history");
+    }
+    void batchScan(Main m)throws Exception{
+        java.io.File[] images=new java.io.File[3];
+        try{
+            Intent input=new Intent();
+            ClipData clip=null;
+            for(int n=0;n<3;n++){
+                Bitmap image=Bitmap.createBitmap(480,640,Bitmap.Config.ARGB_8888);
+                image.eraseColor(Color.DKGRAY);
+                Canvas c=new Canvas(image);Paint ink=new Paint(3);ink.setColor(Color.WHITE);
+                c.drawRect(30,30,450,610,ink);ink.setColor(Color.rgb(24,42,66));ink.setTextSize(36);
+                c.drawText("Field notes   "+(n+1),65,109,ink);ink.setTextSize(18);
+                c.drawText("MH PDF Editor   /   Scan sample",65,155,ink);
+                ink.setColor(new int[]{Color.RED,Color.BLUE,Color.GREEN}[n]);c.drawRect(65,195,410,365,ink);
+                for(int y=415;y<560;y+=25){ink.setColor(Color.LTGRAY);c.drawRect(65,y,400,y+5,ink);}
+                images[n]=java.io.File.createTempFile("batch",".jpg",m.getCacheDir());
+                try(java.io.FileOutputStream out=new java.io.FileOutputStream(images[n])){
+                    require(image.compress(Bitmap.CompressFormat.JPEG,95,out),"Fixture encoding");
+                }
+                image.recycle();
+                android.net.Uri uri=android.net.Uri.fromFile(images[n]);
+                if(n==0)clip=ClipData.newRawUri("Synthetic",uri);else clip.addItem(new ClipData.Item(uri));
+            }
+            input.setClipData(clip);
+            runOnMainSync(()->m.onActivityResult(Main.PHOTO,Activity.RESULT_OK,input));idle(m);
+            Studio scan=m.studio;
+            require(scan.pages.size()==3&&scan.index==0,"Batch import order");
+            Sheet first=scan.pages.get(0);
+            Intent broken=new Intent();
+            ClipData mixed=ClipData.newRawUri("Fixture",android.net.Uri.fromFile(images[0]));
+            mixed.addItem(new ClipData.Item(android.net.Uri.fromFile(new java.io.File(m.getCacheDir(),"missing-test-photo.jpg"))));
+            broken.setClipData(mixed);
+            runOnMainSync(()->scan.importPhotos(broken));idle(m);
+            require(scan.pages.size()==3&&scan.pages.get(0)==first&&!m.busy,"Partial import changed the session");
+            runOnMainSync(()->find(scan.box,"Later").performClick());idle(m);
+            require(scan.pages.get(1)==first&&scan.index==1,"Reorder scan");
+            runOnMainSync(()->find(scan.box,"Grayscale").performClick());idle(m);
+            require(first.filter==4,"Filter");
+            runOnMainSync(()->find(scan.box,"Undo").performClick());idle(m);
+            require(first.filter==1&&scan.index==1,"Undo filter");
+            runOnMainSync(()->find(scan.box,"Undo").performClick());idle(m);
+            require(scan.pages.get(0)==first,"Undo move");
+            runOnMainSync(()->find(scan.box,"Redo").performClick());idle(m);
+            require(scan.pages.get(1)==first,"Redo move");
+            runOnMainSync(scan::removeCurrent);idle(m);
+            require(scan.pages.size()==2&&first.file.exists(),"Retain undoable page");
+            runOnMainSync(()->find(scan.box,"Undo").performClick());idle(m);
+            require(scan.pages.size()==3&&scan.pages.get(1)==first,"Restore deleted scan");
+            runOnMainSync(()->find(scan.box,"Original").performClick());idle(m);
+            runOnMainSync(()->{scan.removeCurrent();});idle(m);
+            runOnMainSync(scan::removeCurrent);idle(m);
+            runOnMainSync(scan::removeCurrent);idle(m);
+            require(scan.pages.isEmpty()&&find(scan.box,"Undo")!=null,"Last page deletion must be reversible");
+            for(int n=0;n<3;n++){runOnMainSync(()->find(scan.box,"Undo").performClick());idle(m);}
+            require(scan.pages.size()==3&&scan.pages.get(1)==first,"Recover entire scan batch");
+            if(virtualCamera){
+                Thread.sleep(3800); // Allow the intentional missing-photo toast to expire.
+                captureUI(m,"android-batch");
+            }
+            runOnMainSync(()->{scan.quality=0;scan.fit=true;scan.finish();});idle(m);
+            require(m.count==3&&!first.file.exists(),"Export and cache cleanup");
+            try(PDDocument d=PDDocument.load(m.data)){
+                for(PDPage page:d.getPages()){
+                    com.tom_roush.pdfbox.pdmodel.PDResources resources=page.getResources();
+                    com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject obj=
+                        (com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject)resources.getXObject(resources.getXObjectNames().iterator().next());
+                    require(obj.getWidth()==827,"Compact PDF dimensions");
+                }
+            }
+            Bitmap rendered=Main.renderPage(m,m.data,0,640);
+            int center=rendered.getPixel(rendered.getWidth()/2,rendered.getHeight()/2);
+            require(Color.blue(center)>Color.red(center)+80,"Reordered blue scan must be first");
+            require(Color.red(rendered.getPixel(3,3))>240,"Print margins");
+            rendered.recycle();
+            runOnMainSync(()->m.home(false));idle(m);
+        }finally{
+            for(java.io.File f:images)if(f!=null&&!f.delete())throw new java.io.IOException("Fixture cleanup failed");
+        }
     }
     void settings(Main m)throws Exception{
         android.view.View gear=m.root.findViewWithTag("settings");
@@ -345,6 +449,22 @@ public final class Checks extends Instrumentation {
             require(Pages.find(marked,"SAMPLE",true).size()==1&&Pages.find(marked,"Revised heading",true).size()==1,"Watermark preserves text");
             require(Pages.find(sample,"SAMPLE",true).isEmpty(),"Input unchanged");
             require(Pages.find(Pdf.watermark(sheets,"COPY"),"COPY",true).size()==3,"Every page marked");
+            require(Pages.range("1, 2-3, 3",3).cardinality()==3,"Overlapping ranges");
+            for(String bad:new String[]{"","0","1,","3-2","1-4","2-x","-3","1,,3"}){
+                try{Pages.range(bad,3);throw new AssertionError("Accepted "+bad);}
+                catch(IllegalArgumentException expected){require(expected.getMessage()!=null,"Range error");}
+            }
+            byte[] rotatedSet=Pages.batch(sheets,Pages.range("1,3",3),2);
+            try(PDDocument d=PDDocument.load(rotatedSet)){
+                require(d.getPage(0).getRotation()==90&&d.getPage(1).getRotation()==0&&d.getPage(2).getRotation()==90,"Batch rotation");
+            }
+            byte[] selected=Pages.batch(rotatedSet,Pages.range("2-3",3),0);
+            try(PDDocument d=PDDocument.load(selected)){
+                require(d.getNumberOfPages()==2&&d.getPage(0).getRotation()==0&&d.getPage(1).getRotation()==90,"Keep range order");
+            }
+            require(m.pageCount(Pages.batch(rotatedSet,Pages.range("1,3",3),1))==1,"Delete range");
+            try{Pages.batch(sheets,Pages.range("1-3",3),1);throw new AssertionError("Removed every page");}
+            catch(java.io.IOException expected){require(m.pageCount(sheets)==3,"Batch changed source");}
             byte[] copy=Pages.change(sample,0,"Duplicate",1);
             byte[] rotated=Pages.change(copy,1,"Rotate",1);
             byte[] moved=Pages.change(rotated,1,"Move",0);
@@ -409,6 +529,7 @@ public final class Checks extends Instrumentation {
                 require(temp.isFile()&&new Recent(m).items.isEmpty(),"Clear list keeps files");
             }finally{if(!temp.delete())throw new java.io.IOException("Temporary fixture cleanup");}
             converters(m,sample);
+            batchScan(m);
             if(virtualCamera)virtualScan(m);
             runOnMainSync(()->m.launch(2));idle(m);
             for(int slot:new int[]{3,1,2}){
@@ -460,6 +581,19 @@ public final class Checks extends Instrumentation {
             try(PDDocument doc=PDDocument.load(table)){
                 require(Tables.entries(doc.getPage(0)).get(0).cells.toString().equals(rows.toString()),"Table roundtrip");
             }
+            try(PDDocument doc=PDDocument.load(table)){
+                TextHit.Run line=TextHit.at(doc,0,new float[]{.1f,.18f},.01f);
+                line.replace(doc,0,"Original line changed");
+                try(PDDocument reopened=PDDocument.load(Pdf.save(doc))){
+                    PDPage page=reopened.getPage(0);
+                    require(Tables.entries(page).size()==1,"Native edit lost table");
+                    Label added=Label.read(page).get(0);
+                    require(added.text.equals("Added label")&&added.flags==15,"Native edit lost label style");
+                    try(PDDocument removed=PDDocument.load(added.without(reopened,0))){
+                        require(Tables.entries(removed.getPage(0)).size()==1&&Label.read(removed.getPage(0)).isEmpty(),"Remove label only");
+                    }
+                }
+            }
             Bitmap photo=Bitmap.createBitmap(740,900,Bitmap.Config.ARGB_8888);
             Canvas c=new Canvas(photo);c.drawColor(Color.DKGRAY);Paint p=new Paint();p.setColor(Color.WHITE);c.drawRect(65,55,680,845,p);
             p.setColor(Color.BLACK);p.setTextSize(46);c.drawText("Printed page",120,200,p);
@@ -495,6 +629,16 @@ public final class Checks extends Instrumentation {
             require(split[0].corners[2]==split[1].corners[0]&&split[1].corners[2]==corners[2],"Book seam");
             for(Sheet half:split)half.dispose();
             a.dispose();
+            Bitmap clutter=photo.copy(Bitmap.Config.ARGB_8888,true);
+            Paint bright=new Paint();bright.setColor(Color.WHITE);
+            new Canvas(clutter).drawRect(2,2,38,38,bright);
+            float[] stable=Scan.detect(clutter);
+            require(Math.abs(stable[0]-65)<6&&Math.abs(stable[1]-55)<6,"Ignore disconnected bright objects");
+            clutter.eraseColor(Color.rgb(222,222,222));
+            new Canvas(clutter).drawRect(100,130,650,820,bright);
+            float[] pale=Scan.detect(clutter);
+            require(Math.abs(pale[0]-100)<6&&Math.abs(pale[1]-130)<6,"Low contrast paper edge");
+            clutter.recycle();
             Bitmap clean=Scan.correct(photo,corners,0,false);
             require(clean.getPixel(10,10)==Color.WHITE,"paper background");
             byte[] scans=Pdf.photo(table,clean,false);

@@ -83,11 +83,31 @@ final class Sheet {
         return out;
     }
     static byte[] export(byte[] base,List<Sheet> pages,int mode,boolean letter)throws IOException{
+        return export(base,pages,mode,letter,2,false,n->{});
+    }
+    static Bitmap paper(Sheet s,int width,boolean letter,boolean fit)throws IOException{
+        if(!fit)return s.render(width,letter,false);
+        Bitmap b=s.render(width,letter,true);
+        int height=Math.round(width*(letter?11f/8.5f:297f/210));
+        if(b.getWidth()>b.getHeight()){int swap=height;height=width;width=swap;}
+        Bitmap result=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888);
+        Canvas canvas=new Canvas(result);canvas.drawColor(Color.WHITE);
+        float margin=Math.min(width,height)*(letter?5f/215.9f:5f/210);
+        RectF area=new RectF(margin,margin,width-margin,height-margin);
+        Matrix matrix=new Matrix();matrix.setRectToRect(new RectF(0,0,b.getWidth(),b.getHeight()),area,Matrix.ScaleToFit.CENTER);
+        canvas.drawBitmap(b,matrix,new Paint(3));b.recycle();return result;
+    }
+    static byte[] export(byte[] base,List<Sheet> pages,int mode,boolean letter,int quality,boolean fit,
+                         java.util.function.IntConsumer progress)throws IOException{
+        if(quality<0||quality>2)throw new IOException("Choose an export quality.");
+        int width=Math.round((letter?1700:1654)*new float[]{.5f,.75f,1f}[quality]);
+        float jpeg=new float[]{.72f,.84f,.94f}[quality];
         if(pages.isEmpty()||(mode==2&&pages.size()!=2))throw new IOException("Complete both sides of the ID.");
         try(PDDocument doc=base==null?new PDDocument():PDDocument.load(base)){
             for(int i=0;i<pages.size();i++){
-                Bitmap b=mode==0?pages.get(i).render(letter?1700:1654,letter,false):layout(pages,mode,1654);
-                try{Pdf.appendPhoto(doc,b,mode==0&&letter);}finally{b.recycle();}
+                progress.accept(i+1);
+                Bitmap b=mode==0?paper(pages.get(i),width,letter,fit):layout(pages,mode,width);
+                try{Pdf.appendPhoto(doc,b,mode==0&&letter,jpeg);}finally{b.recycle();}
                 if(mode!=0)break;
             }
             return Pdf.save(doc);

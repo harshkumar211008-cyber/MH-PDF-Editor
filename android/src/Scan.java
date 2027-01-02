@@ -14,6 +14,7 @@ final class Scan extends View {
     static Bitmap read(Context c,Uri uri)throws IOException{
         BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;
         try(InputStream in=c.getContentResolver().openInputStream(uri)){BitmapFactory.decodeStream(in,null,o);}
+        if(o.outWidth<=0||o.outHeight<=0)throw new IOException("Invalid image. Choose a JPEG or PNG.");
         o.inSampleSize=1;while(Math.max(o.outWidth,o.outHeight)/o.inSampleSize>2900)o.inSampleSize*=2;
         o.inJustDecodeBounds=false;
         Bitmap b;
@@ -28,21 +29,54 @@ final class Scan extends View {
     }
     static int gray(int c){return (Color.red(c)+2*Color.green(c)+Color.blue(c))/4;}
     static float[] detect(Bitmap photo){
-        int w=photo.getWidth(),h=photo.getHeight(),step=Math.max(1,Math.max(w,h)/450);
-        int[] samples=new int[200];
-        for(int i=0;i<100;i++){
-            samples[i]=gray(photo.getPixel(i*w/100,0));samples[100+i]=gray(photo.getPixel(i*w/100,h-1));
+        int w=photo.getWidth(),h=photo.getHeight();
+        float[] full={0,0,w,0,w,h,0,h};
+        if(Math.min(w,h)<12)return full;
+        float factor=Math.min(1f,480f/Math.max(w,h));
+        int cols=Math.max(1,Math.round(w*factor)),rows=Math.max(1,Math.round(h*factor));
+        if(Math.min(cols,rows)<10)return full;
+        Bitmap small=Bitmap.createScaledBitmap(photo,cols,rows,true);
+        int[] pixels=new int[cols*rows];
+        small.getPixels(pixels,0,cols,0,0,cols,rows);
+        if(small!=photo)small.recycle();
+        int[] rim=new int[2*(rows+cols)];int k=0;
+        for(int i=0;i<pixels.length;i++){
+            int x=i%cols,y=i/cols;
+            pixels[i]=gray(pixels[i]);
+            if(x==0||x==cols-1||y==0||y==rows-1)rim[k++]=pixels[i];
         }
-        java.util.Arrays.sort(samples);int threshold=Math.max(100,samples[100]+28);
-        int[] best={w+h,w+h,w+h,w+h};float[] q=new float[8];
-        for(int y=step;y<h-step;y+=step)for(int x=step;x<w-step;x+=step){
-            if(gray(photo.getPixel(x,y))<threshold||gray(photo.getPixel(x-step,y))<threshold||gray(photo.getPixel(x+step,y))<threshold)continue;
-            for(int i=0;i<4;i++){
-                int d=(i==0||i==3?x:w-x)+(i<2?y:h-y);
-                if(d<best[i]){best[i]=d;q[i*2]=x;q[i*2+1]=y;}
+        java.util.Arrays.sort(rim,0,k);
+        int background=rim[k/2],threshold=Math.max(94,background+Math.max(12,Math.min(28,(255-background)/2)));
+        // Fit corners to one contiguous sheet, ignoring isolated glare and other objects.
+        int largest=pixels.length/12;
+        int[] queue=new int[pixels.length];
+        float[] best=full;
+        for(int start=0;start<pixels.length;start++){
+            if(pixels[start]<threshold)continue;
+            int head=0,tail=1;queue[0]=start;pixels[start]=0;
+            int[] dist={Integer.MAX_VALUE,Integer.MAX_VALUE,Integer.MAX_VALUE,Integer.MAX_VALUE};
+            float[] q=new float[8];
+            while(head<tail){
+                int pos=queue[head++],x=pos%cols,y=pos/cols;
+                for(int corner=0;corner<4;corner++){
+                    int d=(corner==0||corner==3?x:cols-x)+(corner<2?y:rows-y);
+                    if(d<dist[corner]){
+                        dist[corner]=d;
+                        q[2*corner]=(x+(corner==1||corner==2?1:0))*(float)w/cols;
+                        q[2*corner+1]=(y+(corner>=2?1:0))*(float)h/rows;
+                    }
+                }
+                for(int side=0;side<4;side++){
+                    if((side==0&&x==0)||(side==1&&x==cols-1))continue;
+                    int next=pos+(side==0?-1:side==1?1:side==2?-cols:cols);
+                    if(next>=0&&next<pixels.length&&pixels[next]>=threshold){
+                        pixels[next]=0;queue[tail++]=next;
+                    }
+                }
             }
+            if(tail>largest&&valid(q,w,h)){best=q;largest=tail;}
         }
-        return valid(q,w,h)?q:new float[]{0,0,w,0,w,h,0,h};
+        return best;
     }
     static float[] live(Bitmap b){
         float[] q=detect(b);

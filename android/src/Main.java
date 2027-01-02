@@ -100,7 +100,7 @@ public final class Main extends Activity {
     }
     void reset(){
         root.removeAllViews();if(status.getParent()!=null)((ViewGroup)status.getParent()).removeView(status);
-        status.setText("");entry=null;editing=null;unedited=null;
+        status.setText("");entry=null;editing=null;unedited=null;label=null;labels.clear();
     }
     void home(boolean intro){
         copyName="MH-copy.pdf";reset();currentFile=null;data=null;dirty=false;page=count=0;past.clear();future.clear();paper=null;stage=null;
@@ -126,7 +126,7 @@ public final class Main extends Activity {
     void create(boolean sample){work("Creating…",()->Pdf.create(sample),b->open(b,true));}
     void pick(int request){
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType(request==PHOTO?"image/*":"application/pdf");i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,request==MERGE);
+        i.setType(request==PHOTO?"image/*":"application/pdf");i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,request==MERGE||(request==PHOTO&&(studio==null||studio.available()>1)));
         startActivityForResult(i,request);
     }
     Studio studio;
@@ -174,7 +174,8 @@ public final class Main extends Activity {
         }
         else if(id==CAMERA||id==PHOTO){
             if(studio==null)studio=new Studio(this);
-            studio.process(()->Scan.read(this,id==CAMERA?Capture.URI:uri),false);
+            if(id==CAMERA)studio.process(()->Scan.read(this,Capture.URI),false);
+            else studio.importPhotos(result);
         }else if(id==MERGE&&result!=null){
             ClipData chosen=result.getClipData();
             if(chosen==null||chosen.getItemCount()<2){info("Select at least two PDFs together.");return;}
@@ -237,7 +238,7 @@ public final class Main extends Activity {
                 PDPage p=d.getPage(page);p.setRotation((p.getRotation()+90)%360);return Pdf.save(d);}});return;
 
             case "Table":Tables.choose(this);return;
-            default:tool=m;tools();status.setText(m.equals("Edit text")?"Tap a text line to edit":m.equals("Add text")?"Tap anywhere on the page to type":m.equals("Sign")?"Tap the page to place a signature":m.equals("Comment")?"Tap the page to add a comment":"");
+            default:tool=m;tools();status.setText(m.equals("Edit text")?"Tap a text line to edit":m.equals("Add text")?"Tap a blank spot to type or a label to revise it":m.equals("Sign")?"Tap the page to place a signature":m.equals("Comment")?"Tap the page to add a comment":"");
         }
     }
     void more(){finishTyping(()->new Workspace(this).tools());}
@@ -261,7 +262,12 @@ public final class Main extends Activity {
     void render(Runnable after){
         design.state();counter.setText((page+1)+" / "+count);
         int[] width=new int[1];
-        work("Loading…",()->renderPage(this,data,page,2100,width),image->{
+        work("Loading…",()->{
+            if(mayHaveLabels(data)){
+                try(PDDocument doc=PDDocument.load(data)){labels=Label.read(doc.getPage(page));}
+            }else labels=new ArrayList<>();
+            return renderPage(this,data,page,2100,width);
+        },image->{
             paper.points=width[0];
             paper.bitmap=image;paper.fit();
             if(currentFile!=null&&!dirty)new Recent(this).position(currentFile,page);
@@ -300,9 +306,41 @@ public final class Main extends Activity {
     public void onBackPressed(){if(busy)return;if(entry!=null)discard();else if(data!=null)leave();else super.onBackPressed();}
     protected void onDestroy(){if(studio!=null)studio.dialog.dismiss();updates.stop();executor.shutdownNow();super.onDestroy();}
     TextHit.Run editing;
+    Label label;
+    List<Label> labels=new ArrayList<>();
+    static boolean mayHaveLabels(byte[] pdf){
+        // Stream dictionaries are uncompressed. Avoid a second PDF parse on ordinary files.
+        byte[] key="/MHLabel".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        outer:for(int i=pdf.length-key.length;i>=0;i--){
+            if(pdf[i]!=key[0])continue;
+            for(int j=1;j<key.length;j++)if(pdf[i+j]!=key[j])continue outer;
+            return true;
+        }
+        return false;
+    }
+    void textTap(float[] pt){
+        for(int i=labels.size()-1;i>=0;i--){
+            Label target=labels.get(i);
+            if(!target.contains(pt))continue;
+            work("Opening text…",()->{
+                try(PDDocument d=PDDocument.load(data)){return renderPage(this,target.without(d,page),page,2100);}
+            },preview->{
+                label=target;unedited=paper.bitmap;paper.bitmap=preview;paper.invalidate();
+                face=target.face;flags=target.flags;size=target.size;
+                type(0,0,new float[]{target.x,target.y});
+                entry.setText(target.text);
+                entry.post(()->{
+                    if(label!=target||entry==null||entry.getLayout()==null)return;
+                    entry.setSelection(entry.getOffsetForPosition((pt[0]-target.x)*paper.rect.width(),(pt[1]-target.y)*paper.rect.height()));
+                });
+            });
+            return;
+        }
+        if(tool.equals("Edit text"))editAt(pt);else type(0,0,pt);
+    }
     Bitmap unedited;
     void discard(){
-        if(editing!=null){paper.bitmap=unedited;unedited=null;editing=null;}
+        if(editing!=null||label!=null){label=null;paper.bitmap=unedited;unedited=null;editing=null;}
         if(entry!=null)stage.removeView(entry);entry=null;paper.invalidate();options.removeAllViews();design.state();
     }
     void type(float x,float y,float[] pos){
@@ -361,6 +399,15 @@ public final class Main extends Activity {
             },bytes->commitText(bytes,after));
             return;
         }
+        Label target=label;
+        if(target!=null&&entry.length()==0){
+            work("Removing text…",()->{
+                try(PDDocument d=PDDocument.load(data)){return target.without(d,page);}
+            },b->commitText(b,after));return;
+        }
+        if(target!=null&&target.text.contentEquals(entry.getText())&&face==target.face&&flags==target.flags&&size==target.size){
+            discard();if(after!=null)after.run();return;
+        }
         if(entry==null||entry.getText().length()==0){discard();if(after!=null)after.run();return;}
         String text=entry.getText().toString();
         Paint paint=new Paint(entry.getPaint());paint.setTextSize(size*3);paint.setColor(INK);
@@ -374,7 +421,9 @@ public final class Main extends Activity {
                 Canvas c=new Canvas(fallback);
                 for(int i=0;i<rows.length;i++)c.drawText(rows[i],4,3.3f*size+i*4.5f*size,paint);
             }
-            return Pdf.mark(data,page,Collections.singletonList(origin),text,face,flags,size,false,fallback);
+            byte[] base=data;
+            if(target!=null)try(PDDocument d=PDDocument.load(data)){base=target.without(d,page);}
+            return Pdf.mark(base,page,Collections.singletonList(origin),text,face,flags,size,false,fallback);
         },b->commitText(b,after));
     }
     void commitText(byte[] bytes,Runnable after)throws Exception{
@@ -486,7 +535,7 @@ public final class Main extends Activity {
             scale.onTouchEvent(e);
             if(act==MotionEvent.ACTION_CANCEL){path.clear();invalidate();return true;}
             if(fingers>1)return true;
-            boolean ink=tool.equals("Draw")||tool.equals("Highlight");
+            boolean ink=this==paper&&(tool.equals("Draw")||tool.equals("Highlight"));
             if(multi||!ink){
                 if(act==MotionEvent.ACTION_MOVE||act==MotionEvent.ACTION_UP){
                     if(!multi&&!dragging&&Math.hypot(x-lastX,y-lastY)<=slop){
@@ -498,12 +547,12 @@ public final class Main extends Activity {
                 }
                 if(multi||dragging)return true;
             }
+            if(this!=paper)return true;
             float[] pt={(x-rect.left)/rect.width(),(y-rect.top)/rect.height()};
             if(rect.contains(x,y)){
                 if(tool.equals("Comment")&&act==1)Notes.add(Main.this,pt);
                 if(tool.equals("Sign")&&act==1)Notes.pad(Main.this,pt);
-                if(tool.equals("Edit text")&&act==1)finishTyping(()->editAt(pt));
-                if(tool.equals("Add text")&&act==1)finishTyping(()->type(x,y,pt));
+                if((tool.equals("Edit text")||tool.equals("Add text"))&&act==1)finishTyping(()->textTap(pt));
                 if((tool.equals("Draw")||tool.equals("Highlight"))&&(act==0||act==2)){path.add(pt);invalidate();}
             }
             if(act==1&&path.size()>1){

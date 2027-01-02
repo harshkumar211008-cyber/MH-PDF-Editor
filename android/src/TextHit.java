@@ -24,21 +24,25 @@ final class TextHit extends PDFTextStripper {
         Bitmap preview;
         void replace(PDDocument doc,int page,String next)throws IOException{
             PDPage p=doc.getPage(page);
-            PDFStreamParser parser=new PDFStreamParser(p);parser.parse();
-            List<Object> tokens=parser.getTokens();
+            List<PDStream> streams=new ArrayList<>();
+            p.getContentStreams().forEachRemaining(streams::add);
             int n=0;
-            for(int i=0;i<tokens.size();i++){
-                Object op=tokens.get(i);
-                if(!(op instanceof Operator)||!"Tj".equals(((Operator)op).getName())||n++!=number)continue;
-                if(i==0||!(tokens.get(i-1) instanceof COSString)||
-                    !Arrays.equals(raw,((COSString)tokens.get(i-1)).getBytes()))break;
-                if(!next.matches("[ -~]*"))throw new IOException("This font supports basic Latin text here. Use Add text for other scripts.");
-                tokens.set(i-1,new COSString(next.getBytes("US-ASCII")));
-                PDStream stream=new PDStream(doc);
-                try(OutputStream out=stream.createOutputStream(COSName.FLATE_DECODE)){
-                    new ContentStreamWriter(out).writeTokens(tokens);
+            for(int slot=0;slot<streams.size();slot++){
+                PDFStreamParser parser=new PDFStreamParser(streams.get(slot));parser.parse();
+                List<Object> tokens=parser.getTokens();
+                for(int i=0;i<tokens.size();i++){
+                    Object op=tokens.get(i);
+                    if(!(op instanceof Operator)||!"Tj".equals(((Operator)op).getName())||n++!=number)continue;
+                    if(i==0||!(tokens.get(i-1) instanceof COSString)||
+                        !Arrays.equals(raw,((COSString)tokens.get(i-1)).getBytes()))break;
+                    if(!next.matches("[ -~]*"))throw new IOException("This font supports basic Latin text here. Use Add text for other scripts.");
+                    tokens.set(i-1,new COSString(next.getBytes("US-ASCII")));
+                    PDStream stream=new PDStream(doc);
+                    try(OutputStream out=stream.createOutputStream(COSName.FLATE_DECODE)){
+                        new ContentStreamWriter(out).writeTokens(tokens);
+                    }
+                    streams.set(slot,stream);p.setContents(streams);return;
                 }
-                p.setContents(stream);return;
             }
             throw new IOException("Text changed. Tap the line again.");
         }

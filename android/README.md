@@ -48,3 +48,9 @@ Include android-update.json on the latest GitHub release alongside MH-PDF-Editor
 Tap the gear on Home to open Settings. Choose your scan paper size, manage automatic updates or check for updates now.
 
 In 1.4.1 tap Add text and tap the page to type directly. Choose Edit text and tap a supported standard-font text line to change it. The tool stays active until switched. Drag to move a zoomed page. Use two fingers to move the page while drawing or highlighting.
+
+## Android 1.5.0
+- Tap Add text and type in two places. Tap the first label again to revise it, change its font, or clear it and tap Done to remove it. Undo restores the previous version. This works on labels created with 1.5.0 that retain their original page orientation and editing information. Use Edit text for supported older standard-font lines.
+- Scan documents or import up to 30 photos. Review the crop, move pages with Earlier and Later, undo and redo changes, and tap a preview to inspect details. Automatic cropping prioritizes the main paper region.
+- In Output choose Compact (100 dpi), Balanced (150 dpi) or Print (200 dpi). Enable Preserve proportions for 5 mm margins on document scans. The scan is an image PDF.
+- Open All tools → Page ranges and enter 1-3, 5 to keep, delete or rotate selected pages. Use Save copy to export.

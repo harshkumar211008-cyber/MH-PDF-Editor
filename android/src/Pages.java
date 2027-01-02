@@ -49,6 +49,37 @@ final class Pages {
         }
         return pages;
     }
+    static BitSet range(String spec,int count){
+        BitSet selected=new BitSet();
+        for(String part:spec.split(",",-1)){
+            String[] edges=part.trim().split("-",-1);
+            if(edges.length>2)throw new IllegalArgumentException("Use ranges like 1-3, 5.");
+            int a,b;
+            try{
+                a=Integer.parseInt(edges[0].trim());
+                b=edges.length==1?a:Integer.parseInt(edges[1].trim());
+            }catch(NumberFormatException error){throw new IllegalArgumentException("Enter page numbers like 1-3, 5.",error);}
+            if(a<1||b<a||b>count)throw new IllegalArgumentException("Use ascending ranges from 1 to "+count+".");
+            selected.set(a-1,b);
+        }
+        return selected;
+    }
+    static byte[] batch(byte[] data,BitSet selected,int action)throws IOException{
+        try(PDDocument d=PDDocument.load(data)){
+            int count=d.getNumberOfPages();
+            if(selected.isEmpty()||selected.length()>count||action<0||action>3)throw new IOException("Check the selected pages.");
+            if(action==1&&selected.cardinality()==count)throw new IOException("Keep at least one page.");
+            for(int i=count-1;i>=0;i--){
+                if(action<2){
+                    if(selected.get(i)==(action==1))d.removePage(i);
+                }else if(selected.get(i)){
+                    PDPage p=d.getPage(i);
+                    p.setRotation((p.getRotation()+(action==2?90:270))%360);
+                }
+            }
+            return Pdf.save(d);
+        }
+    }
     static byte[] change(byte[] data,int index,String action,int target)throws IOException{
         try(PDDocument doc=PDDocument.load(data)){
             PDPageTree tree=doc.getPages();PDPage p=tree.get(index);

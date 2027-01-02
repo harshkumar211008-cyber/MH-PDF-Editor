@@ -83,6 +83,43 @@ final class Workspace {
             });
         }).show();
     }
+    void ranges(){
+        LinearLayout box=m.col();box.setPadding(m.dp(20),0,m.dp(20),0);
+        Spinner action=choices(box,"Keep selected pages","Delete selected pages","Rotate clockwise","Rotate counterclockwise");
+        EditText spec=new EditText(m);spec.setSingleLine(true);spec.setHint("1-3, 5, 8-10");spec.setContentDescription("Page numbers");
+        spec.setText(String.valueOf(m.page+1));spec.selectAll();box.addView(spec);
+        TextView hint=m.label("",14,false);box.addView(hint);
+        AlertDialog dialog=new AlertDialog.Builder(m).setTitle("Page ranges").setView(box)
+            .setPositiveButton("Apply",null).setNegativeButton("Cancel",null).show();
+        Runnable preview=()->{
+            try{
+                int chosen=Pages.range(spec.getText().toString(),m.count).cardinality();
+                int op=action.getSelectedItemPosition();
+                int result=op==0?chosen:op==1?m.count-chosen:m.count;
+                hint.setText(result<1?"Keep at least one page.":chosen+" of "+m.count+" selected · "+result+" after editing");
+                dialog.getButton(-1).setEnabled(result>0);
+            }catch(IllegalArgumentException error){
+                hint.setText(error.getMessage());dialog.getButton(-1).setEnabled(false);
+            }
+        };
+        spec.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){preview.run();}
+            public void afterTextChanged(android.text.Editable text){}
+        });
+        action.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(AdapterView<?> p,View v,int i,long id){preview.run();}
+            public void onNothingSelected(AdapterView<?> p){}
+        });
+        preview.run();
+        dialog.getButton(-1).setOnClickListener(v->{
+            java.util.BitSet set=Pages.range(spec.getText().toString(),m.count);
+            int op=action.getSelectedItemPosition();
+            dialog.dismiss();
+            int focus=op==0?0:op==1?Math.min(set.nextSetBit(0),m.count-set.cardinality()-1):set.nextSetBit(0);
+            m.work("Updating pages…",()->Pages.batch(m.data,set,op),b->m.apply(b,focus,()->m.info("Pages updated · Undo or save a copy")));
+        });
+    }
     void watermark(){
         EditText field=new EditText(m);field.setSingleLine(true);field.setHint("e.g. COPY");
         new AlertDialog.Builder(m).setTitle("Watermark all pages").setView(field)
@@ -97,7 +134,7 @@ final class Workspace {
         AlertDialog menu=new AlertDialog.Builder(m).setTitle("All tools").setView(scroll).setNegativeButton("Close",null).create();
         group(menu,box,"Read","View","Find text","Go to page","Fit");
         group(menu,box,"Edit","Add text","Edit text","Draw","Highlight","Table","Sign","Comment","Comments");
-        group(menu,box,"Pages","Move","Duplicate","Rotate","Delete","Scan","Add photo page");
+        group(menu,box,"Pages","Page ranges","Move","Duplicate","Rotate","Delete","Scan","Add photo page");
         group(menu,box,"Output","Watermark","Compress","Print","Direct USB print","Save copy");
         menu.show();
         android.view.Window window=menu.getWindow();
@@ -120,6 +157,7 @@ final class Workspace {
             case "Find text":find();break;
             case "Go to page":jump(false);break;
             case "Fit":m.paper.fit();break;
+            case "Page ranges":ranges();break;
             case "Move":jump(true);break;
             case "Duplicate":change(name,m.page+1);break;
             case "Delete":
