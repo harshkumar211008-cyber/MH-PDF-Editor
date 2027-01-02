@@ -578,6 +578,19 @@ public final class Checks extends Instrumentation {
             try(PDDocument doc=PDDocument.load(table)){
                 require(Tables.entries(doc.getPage(0)).get(0).cells.toString().equals(rows.toString()),"Table roundtrip");
             }
+            try(PDDocument doc=PDDocument.load(table)){
+                TextHit.Run line=TextHit.at(doc,0,new float[]{.1f,.18f},.01f);
+                line.replace(doc,0,"Original line changed");
+                try(PDDocument reopened=PDDocument.load(Pdf.save(doc))){
+                    PDPage page=reopened.getPage(0);
+                    require(Tables.entries(page).size()==1,"Native edit lost table");
+                    Label added=Label.read(page).get(0);
+                    require(added.text.equals("Added label")&&added.flags==15,"Native edit lost label style");
+                    try(PDDocument removed=PDDocument.load(added.without(reopened,0))){
+                        require(Tables.entries(removed.getPage(0)).size()==1&&Label.read(removed.getPage(0)).isEmpty(),"Remove label only");
+                    }
+                }
+            }
             Bitmap photo=Bitmap.createBitmap(740,900,Bitmap.Config.ARGB_8888);
             Canvas c=new Canvas(photo);c.drawColor(Color.DKGRAY);Paint p=new Paint();p.setColor(Color.WHITE);c.drawRect(65,55,680,845,p);
             p.setColor(Color.BLACK);p.setTextSize(46);c.drawText("Printed page",120,200,p);
