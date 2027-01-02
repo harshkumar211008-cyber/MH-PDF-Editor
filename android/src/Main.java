@@ -20,7 +20,7 @@ import com.tom_roush.pdfbox.multipdf.PDFMergerUtility;
 
 public final class Main extends Activity {
     static final int RED=0xffd51e2c,INK=0xff152035,WHITE=0xffffffff,LIGHT=0xfffff1f2;
-    static final int OPEN=1,SAVE=2,CAMERA=3,PHOTO=4,MERGE=5,MARK=6;
+    static final int OPEN=1,SAVE=2,CAMERA=3,PHOTO=4,MERGE=5,MARK=6,SIGN_IMAGE=7;
     final ExecutorService executor=Executors.newSingleThreadExecutor();
     LinearLayout root,toolbar,options;TextView status,counter;FrameLayout stage;Paper paper;
     byte[] data;int page,count;String tool="View";boolean busy,dirty,letter;
@@ -104,7 +104,7 @@ public final class Main extends Activity {
     }
     void reset(){
         root.removeAllViews();if(status.getParent()!=null)((ViewGroup)status.getParent()).removeView(status);
-        status.setText("");entry=null;editing=null;unedited=null;label=null;labels.clear();
+        status.setText("");mark=null;entry=null;editing=null;unedited=null;label=null;labels.clear();
     }
     void home(boolean intro){
         copyName="MH-copy.pdf";reset();currentFile=null;data=null;dirty=false;page=count=0;past.clear();future.clear();paper=null;stage=null;
@@ -164,6 +164,13 @@ public final class Main extends Activity {
         if(id==CAMERA)revokeUriPermission(Capture.URI,3);
         if(code!=RESULT_OK)return;
         Uri uri=result==null?null:result.getData();
+        if(id==SIGN_IMAGE&&uri!=null&&data!=null){
+            work("Preparing signature…",()->{
+                Bitmap raw=Scan.read(this,uri);
+                try{return SignatureMark.clean(raw);}finally{raw.recycle();}
+            },ink->startMark(ink,new float[]{.5f,.5f}));
+            return;
+        }
         if(id==SAVE&&uri!=null){
             work("Saving copy…",()->{try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException("Choose a different save location.");out.write(data);}return new Recent(this).name(uri);},
                 name->{currentFile=null;savedRevision=revision;dirty=false;info("Copy saved");new Recent(this).remember(uri,name);});
@@ -235,6 +242,28 @@ public final class Main extends Activity {
             });
         }
     }
+    SignatureMark mark;
+    void signatureOptions(){
+        options.removeAllViews();
+        if(!tool.equals("Sign"))return;
+        status.setText("Choose a signature or tap one to move it");
+        fill(options,button("Draw signature",false,()->Notes.pad(this,new float[]{.5f,.5f})));
+        fill(options,button("From image",true,()->startActivityForResult(
+            new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE),SIGN_IMAGE)));
+    }
+    void startMark(Bitmap ink,float[] pos){
+        SignatureMark next=new SignatureMark(ink);
+        next.place(paper.rect,pos[0],pos[1],.30f);next.show(this);
+    }
+    void signAt(float[] pt){
+        work("Selecting…",()->{
+            try(PDDocument doc=PDDocument.load(data)){
+                SignatureMark old=SignatureMark.hit(doc,page,pt[0],pt[1]);
+                if(old!=null)old.preview=renderPage(this,old.write(doc,page,true),page,2100);
+                return old;
+            }
+        },old->{if(old!=null)old.show(this);else Notes.pad(this,pt);});
+    }
     void select(String m){
         switch(m){
             case "Scan":camera();return;
@@ -243,7 +272,7 @@ public final class Main extends Activity {
                 PDPage p=d.getPage(page);p.setRotation((p.getRotation()+90)%360);return Pdf.save(d);}});return;
 
             case "Table":Tables.choose(this);return;
-            default:tool=m;tools();status.setText(m.equals("Edit text")?"Tap a text line to edit":m.equals("Add text")?"Tap a blank spot to type or a label to revise it":m.equals("Sign")?"Tap the page to place a signature":m.equals("Comment")?"Tap the page to add a comment":"");
+            default:tool=m;tools();signatureOptions();if(m.equals("Sign"))return;status.setText(m.equals("Edit text")?"Tap a text line to edit":m.equals("Add text")?"Tap a blank spot to type or a label to revise it":m.equals("Sign")?"Tap the page to place a signature":m.equals("Comment")?"Tap the page to add a comment":"");
         }
     }
     void more(){finishTyping(()->new Workspace(this).tools());}
@@ -293,7 +322,7 @@ public final class Main extends Activity {
         future.clear();revision=++nextRevision;dirty=true;data=b;page=index;count=n;render(after);
     }
     void travel(ArrayDeque<Snapshot> from,ArrayDeque<Snapshot> to){
-        if(entry!=null){discard();return;}
+        if(entry!=null||mark!=null){discard();return;}
         if(from.isEmpty())return;
         try{
             Snapshot target=from.peek();
@@ -305,10 +334,11 @@ public final class Main extends Activity {
         catch(Exception e){failed(e);}
     }
     void leave(){
+        if(mark!=null){discard();return;}
         if(dirty||entry!=null)new AlertDialog.Builder(this).setTitle("Discard unsaved changes?").setNegativeButton("Keep editing",null)
           .setPositiveButton("Discard",(d,i)->home(false)).show();else home(false);
     }
-    public void onBackPressed(){if(busy)return;if(entry!=null)discard();else if(data!=null)leave();else super.onBackPressed();}
+    public void onBackPressed(){if(busy)return;if(entry!=null||mark!=null)discard();else if(data!=null)leave();else super.onBackPressed();}
     protected void onDestroy(){if(studio!=null)studio.dialog.dismiss();updates.stop();executor.shutdownNow();super.onDestroy();}
     TextHit.Run editing;
     Label label;
@@ -345,8 +375,12 @@ public final class Main extends Activity {
     }
     Bitmap unedited;
     void discard(){
+        if(mark!=null){
+            if(unedited!=null)paper.bitmap=unedited;
+            unedited=null;mark=null;paper.invalidate();signatureOptions();design.state();return;
+        }
         if(editing!=null||label!=null){label=null;paper.bitmap=unedited;unedited=null;editing=null;}
-        if(entry!=null)stage.removeView(entry);entry=null;paper.invalidate();options.removeAllViews();design.state();
+        if(entry!=null)stage.removeView(entry);entry=null;paper.invalidate();signatureOptions();design.state();
     }
     void type(float x,float y,float[] pos){
         origin=pos;
@@ -395,6 +429,14 @@ public final class Main extends Activity {
         }).setNegativeButton("Cancel",null).show();
     }
     void finishTyping(Runnable after){
+        if(mark!=null){
+            if(after!=null){info("Apply or cancel your signature first.");return;}
+            SignatureMark chosen=mark;
+            work("Applying signature…",()->{
+                try(PDDocument doc=PDDocument.load(data)){return chosen.write(doc,page,false);}
+            },b->commitText(b,()->info("Signature applied. Tap it with Sign to move it.")));
+            return;
+        }
         if(editing!=null){
             TextHit.Run run=editing;
             String next=entry.getText().toString();
@@ -514,6 +556,7 @@ public final class Main extends Activity {
                 c.drawRoundRect(rect.left-e,rect.top-e+dp(3),rect.right+e,rect.bottom+e+dp(3),e,e,paint);
             }
             paint.setColor(Color.WHITE);c.drawBitmap(bitmap,null,rect,paint);
+            if(this==paper&&mark!=null)mark.draw(c,Main.this,rect);
             if(path.size()>1){
                 boolean mark=tool.equals("Highlight");paint.setColor(mark?0x66ffca00:0xff1e3788);
                 paint.setStrokeWidth(dp(mark?10:2));
@@ -543,6 +586,9 @@ public final class Main extends Activity {
             scale.onTouchEvent(e);
             if(act==MotionEvent.ACTION_CANCEL){path.clear();invalidate();return true;}
             if(fingers>1)return true;
+            if(this==paper&&mark!=null&&!multi){
+                mark.touch(Main.this,act,x,y);return true;
+            }
             boolean ink=this==paper&&(tool.equals("Draw")||tool.equals("Highlight"));
             if(multi||!ink){
                 if(act==MotionEvent.ACTION_MOVE||act==MotionEvent.ACTION_UP){
@@ -559,7 +605,7 @@ public final class Main extends Activity {
             float[] pt={(x-rect.left)/rect.width(),(y-rect.top)/rect.height()};
             if(rect.contains(x,y)){
                 if(tool.equals("Comment")&&act==1)Notes.add(Main.this,pt);
-                if(tool.equals("Sign")&&act==1)Notes.pad(Main.this,pt);
+                if(tool.equals("Sign")&&act==1)signAt(pt);
                 if((tool.equals("Edit text")||tool.equals("Add text"))&&act==1)finishTyping(()->textTap(pt));
                 if((tool.equals("Draw")||tool.equals("Highlight"))&&(act==0||act==2)){path.add(pt);invalidate();}
             }

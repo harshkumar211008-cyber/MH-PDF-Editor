@@ -294,6 +294,65 @@ public final class Checks extends Instrumentation {
             if(virtualCamera&&!name.equals("Studio"))captureUI(m,"android-"+name.toLowerCase(java.util.Locale.ROOT));
         }
     }
+    void signatureJourney(Main m)throws Exception{
+        byte[] original=Pages.blank(595,842,1,1,0);
+        Bitmap art=Bitmap.createBitmap(600,220,Bitmap.Config.ARGB_8888);
+        art.eraseColor(Color.WHITE);
+        try{SignatureMark.clean(art);throw new AssertionError("Blank signature accepted");}
+        catch(java.io.IOException expected){require(expected.getMessage()!=null,"Signature hint");}
+        Paint pen=new Paint(3);pen.setColor(0xff174292);pen.setStrokeWidth(9);pen.setStyle(Paint.Style.STROKE);
+        Path curve=new Path();curve.moveTo(84,138);curve.cubicTo(170,10,45,212,240,110);
+        curve.cubicTo(246,50,255,180,300,112);curve.lineTo(488,88);
+        new Canvas(art).drawPath(curve,pen);
+        java.io.File input=java.io.File.createTempFile("generated-mark",".png",m.getCacheDir());
+        try(java.io.FileOutputStream out=new java.io.FileOutputStream(input)){art.compress(Bitmap.CompressFormat.PNG,100,out);}
+        runOnMainSync(()->{try{m.open(original,false);}catch(Exception e){throw new RuntimeException(e);}});idle(m);
+        runOnMainSync(()->find(m.root,"Sign").performClick());idle(m);
+        runOnMainSync(()->m.onActivityResult(Main.SIGN_IMAGE,Activity.RESULT_OK,new Intent().setData(android.net.Uri.fromFile(input))));idle(m);
+        require(m.mark!=null&&m.mark.ink.getWidth()<500&&Color.alpha(m.mark.ink.getPixel(0,0))==0,"Trim white and preserve transparency");
+        runOnMainSync(()->{
+            RectF r=m.paper.rect,b=m.mark.display(r);
+            float x=b.centerX(),y=b.centerY();
+            touch(m,0,x,y);touch(m,2,x+r.width()*.12f,y+r.height()*.18f);touch(m,1,x+r.width()*.12f,y+r.height()*.18f);
+            find(m.root,"+").performClick();
+        });idle(m);
+        RectF destination=new RectF(m.mark.bounds);
+        require(destination.centerY()>.6f&&destination.centerX()>.57f&&destination.width()>.30f,"Move and enlarge preview");
+        require(Arrays.equals(m.data,original)&&m.past.isEmpty(),"No change before applying");
+        if(virtualCamera)captureUI(m,"android-signature");
+        runOnMainSync(()->find(m.root,"Apply").performClick());idle(m);
+        byte[] signed=m.data;
+        require(m.mark==null&&m.past.size()==1,"Signature undo step");
+        runOnMainSync(()->m.travel(m.past,m.future));idle(m);
+        require(Arrays.equals(original,m.data),"Undo signature");
+        runOnMainSync(()->m.travel(m.future,m.past));idle(m);
+        require(Arrays.equals(signed,m.data),"Redo signature");
+        runOnMainSync(()->{try{m.open(signed,false);}catch(Exception e){throw new RuntimeException(e);}});idle(m);
+        runOnMainSync(()->{find(m.root,"Sign").performClick();});idle(m);
+        tapSign(m,destination);
+        require(m.mark!=null&&m.mark.bounds.equals(destination),"Reopen signature at saved coordinates");
+        runOnMainSync(()->find(m.root,"Cancel").performClick());idle(m);
+        require(m.mark==null&&Arrays.equals(m.data,signed),"Cancel keeps previous placement");
+        tapSign(m,destination);
+        runOnMainSync(()->{
+            RectF r=m.paper.rect;
+            touch(m,0,r.left+2,r.top+2);touch(m,1,r.left+2,r.top+2);
+            require(m.mark.bounds.left==0&&m.mark.bounds.top==0,"Clamp to paper");
+            find(m.root,"Apply").performClick();
+        });idle(m);
+        try(PDDocument doc=PDDocument.load(m.data)){
+            require(SignatureMark.hit(doc,0,destination.centerX(),destination.centerY())==null,"No duplicate signature");
+            require(SignatureMark.hit(doc,0,.01f,.01f)!=null,"New signature location");
+        }
+        require(input.delete(),"Clean signature fixture");
+        runOnMainSync(()->m.home(false));idle(m);
+    }
+    void tapSign(Main m,RectF b)throws Exception{
+        runOnMainSync(()->{
+            RectF r=m.paper.rect;float x=r.left+r.width()*b.centerX(),y=r.top+r.height()*b.centerY();
+            touch(m,0,x,y);touch(m,1,x,y);
+        });idle(m);
+    }
     void settings(Main m)throws Exception{
         android.view.View gear=m.root.findViewWithTag("settings");
         require(gear!=null&&gear.getContentDescription().toString().equals("Settings"),"Settings gear missing");
@@ -579,6 +638,7 @@ public final class Checks extends Instrumentation {
                 require(temp.isFile()&&new Recent(m).items.isEmpty(),"Clear list keeps files");
             }finally{if(!temp.delete())throw new java.io.IOException("Temporary fixture cleanup");}
             converters(m,sample);
+            signatureJourney(m);
             batchScan(m);
             if(virtualCamera)virtualScan(m);
             runOnMainSync(()->m.launch(2));idle(m);

@@ -106,7 +106,7 @@ jobs:
           adb shell pm grant com.mh.pdfeditor android.permission.CAMERA
           timeout 180 adb shell am instrument -w -e emulatorScan yes com.mh.pdfeditor/.Checks | tee /tmp/results
           grep -q MH_NATIVE_PASS /tmp/results || { adb logcat -d -s AndroidRuntime:E MH_TEST:E MHPDF:W; exit 1; }
-          for screen in android-camera android-id android-review android-inline android-edit android-batch android-tools android-midnight android-compact; do
+          for screen in android-camera android-id android-review android-inline android-edit android-batch android-tools android-midnight android-compact android-signature; do
             adb exec-out run-as com.mh.pdfeditor cat "files/$screen.png" > "/tmp/$screen.png"
             file "/tmp/$screen.png" | grep -q "PNG image"
           done

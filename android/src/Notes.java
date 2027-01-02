@@ -49,8 +49,11 @@ final class Notes {
         dialog.getButton(-1).setOnClickListener(v->{
             if(path.isEmpty()){m.info("Draw your signature first.");return;}
             Bitmap image=Bitmap.createBitmap(canvas.getWidth(),canvas.getHeight(),Bitmap.Config.ARGB_8888);
-            new Canvas(image).drawPath(path,pen);dialog.dismiss();
-            m.modify(()->sign(m.data,m.page,point[0],point[1],image));
+            new Canvas(image).drawPath(path,pen);
+            try{
+                Bitmap ink=SignatureMark.clean(image);dialog.dismiss();m.startMark(ink,point);
+            }catch(IOException error){m.info(error.getMessage());}
+            finally{image.recycle();}
         });
     }
     static List<String> read(byte[] data,int index)throws IOException{
