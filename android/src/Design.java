@@ -195,6 +195,7 @@ final class Design {
             scan?new int[]{night?0xff315989:0xff263951,night?0xff21416a:0xff101c32}:new int[]{0xffed3548,0xffc41026});
         base.setCornerRadius(m.dp(20));
         b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff),base,null));
+        b.setClipToOutline(true);
         return b;
     }
     void updateArea(LinearLayout box){

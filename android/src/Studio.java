@@ -351,8 +351,8 @@ final class Studio {
         }
         LinearLayout tools=m.row();lower.addView(tools);
         action(tools,"Retake",()->{replace=index;capture(false);});
-        if(pages.size()<max())action(tools,"+ Add",()->capture(false));
-        action(tools,"↶ Left",()->{history.save(this);s.turns++;layout=false;review();});
+        if(pages.size()<max())action(tools,"Add",()->capture(false));
+        action(tools,"Rotate",()->{history.save(this);s.turns++;layout=false;review();});
         action(tools,"Crop",()->crop(s));
         action(tools,"Delete",()->new AlertDialog.Builder(m).setTitle("Delete this scan?")
             .setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,i)->{
@@ -362,8 +362,9 @@ final class Studio {
         for(int i=0;i<tools.getChildCount();i++){
             Button b=(Button)tools.getChildAt(i);
             String action=b.getText().toString();
-            int icon=action.equals("Retake")?R.drawable.mh_scanline:action.equals("+ Add")?R.drawable.mh_plus:
-                action.equals("Crop")?R.drawable.mh_maximize:action.equals("Delete")?R.drawable.mh_trash2:R.drawable.mh_rotatecw;
+            int icon=action.equals("Retake")?R.drawable.mh_scanline:action.equals("Add")?R.drawable.mh_plus:
+                action.equals("Crop")?R.drawable.mh_maximize:action.equals("Delete")?R.drawable.mh_trash2:R.drawable.mh_rotateleft;
+            if(action.equals("Rotate"))b.setContentDescription("Rotate left 90 degrees");
             b.setCompoundDrawables(null,m.design.glyph(icon,b.getCurrentTextColor(),19),null,null);
             b.setCompoundDrawablePadding(m.dp(3));b.setTextSize(12);
         }
