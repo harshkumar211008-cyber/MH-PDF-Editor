@@ -176,6 +176,12 @@ public final class Checks extends Instrumentation {
             Studio scan=m.studio;
             require(scan.pages.size()==3&&scan.index==0,"Batch import order");
             Sheet first=scan.pages.get(0);
+            Intent broken=new Intent();
+            ClipData mixed=ClipData.newRawUri("Fixture",android.net.Uri.fromFile(images[0]));
+            mixed.addItem(new ClipData.Item(android.net.Uri.fromFile(new java.io.File(m.getCacheDir(),"missing-test-photo.jpg"))));
+            broken.setClipData(mixed);
+            runOnMainSync(()->scan.importPhotos(broken));idle(m);
+            require(scan.pages.size()==3&&scan.pages.get(0)==first&&!m.busy,"Partial import changed the session");
             runOnMainSync(()->find(scan.box,"Later").performClick());idle(m);
             require(scan.pages.get(1)==first&&scan.index==1,"Reorder scan");
             runOnMainSync(()->find(scan.box,"Grayscale").performClick());idle(m);
@@ -191,6 +197,12 @@ public final class Checks extends Instrumentation {
             runOnMainSync(()->find(scan.box,"Undo").performClick());idle(m);
             require(scan.pages.size()==3&&scan.pages.get(1)==first,"Restore deleted scan");
             runOnMainSync(()->find(scan.box,"Original").performClick());idle(m);
+            runOnMainSync(()->{scan.removeCurrent();});idle(m);
+            runOnMainSync(scan::removeCurrent);idle(m);
+            runOnMainSync(scan::removeCurrent);idle(m);
+            require(scan.pages.isEmpty()&&find(scan.box,"Undo")!=null,"Last page deletion must be reversible");
+            for(int n=0;n<3;n++){runOnMainSync(()->find(scan.box,"Undo").performClick());idle(m);}
+            require(scan.pages.size()==3&&scan.pages.get(1)==first,"Recover entire scan batch");
             if(virtualCamera)captureUI(m,"android-batch");
             runOnMainSync(()->{scan.quality=0;scan.fit=true;scan.finish();});idle(m);
             require(m.count==3&&!first.file.exists(),"Export and cache cleanup");

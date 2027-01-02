@@ -14,6 +14,7 @@ final class Scan extends View {
     static Bitmap read(Context c,Uri uri)throws IOException{
         BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;
         try(InputStream in=c.getContentResolver().openInputStream(uri)){BitmapFactory.decodeStream(in,null,o);}
+        if(o.outWidth<=0||o.outHeight<=0)throw new IOException("Invalid image. Choose a JPEG or PNG.");
         o.inSampleSize=1;while(Math.max(o.outWidth,o.outHeight)/o.inSampleSize>2900)o.inSampleSize*=2;
         o.inJustDecodeBounds=false;
         Bitmap b;

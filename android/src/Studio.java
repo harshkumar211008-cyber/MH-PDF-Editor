@@ -218,10 +218,9 @@ final class Studio {
         history.save(this);Collections.swap(pages,index,dest);index=dest;layout=false;review();
     }
     void removeCurrent(){
-        if(pages.size()>1){history.save(this);pages.remove(index);}
-        else{history.close(pages);pages.clear();}
+        history.save(this);pages.remove(index);
         index=Math.max(0,index-1);layout=false;
-        if(pages.isEmpty())capture(false);else review();
+        review();
     }
     void process(Main.Task<Bitmap> input,boolean camera){
         stop();
@@ -244,7 +243,15 @@ final class Studio {
         row.addView(b,m.dp(72),m.dp(48));
     }
     void review(){
-        reset();Sheet s=pages.get(index);
+        reset();
+        if(pages.isEmpty()){
+            progress=label("No pages left. Restore the last scan or close this session.");center(progress);
+            LinearLayout row=m.row();box.addView(row);
+            action(row,"Close",this::back);
+            m.fill(row,button("Undo",true,()->history.travel(this,false)));
+            return;
+        }
+        Sheet s=pages.get(index);
         LinearLayout bar=m.row();box.addView(bar);
         bar.addView(button("×",false,this::back));
         Button title=button(name,false,this::rename);title.setSingleLine(true);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -287,6 +294,14 @@ final class Studio {
             if(m.busy){v.setChecked(all);return;}
             history.save(this);all=on;if(on){for(Sheet q:pages)q.filter=s.filter;review();}
         });
+        LinearLayout lower=m.col();
+        ScrollView lowerScroll=new ScrollView(m);lowerScroll.addView(lower);
+        box.addView(lowerScroll,-1,-2);
+        box.addOnLayoutChangeListener((v,l,top,r,b,ol,ot,or,ob)->{
+            int target=b-top<m.dp(490)?m.dp(94):m.wrap;
+            ViewGroup.LayoutParams params=lowerScroll.getLayoutParams();
+            if(params.height!=target){params.height=target;lowerScroll.setLayoutParams(params);}
+        });
         LinearLayout extras=m.row();
         if(pages.size()>1)m.fill(extras,check);
         if(mode==0&&pages.size()<max()&&s.turns%4==0)action(extras,"Split book",()->{
@@ -296,9 +311,9 @@ final class Studio {
                     history.save(this);pages.set(index,pair[0]);pages.add(index+1,pair[1]);review();
                 })).show();
         });
-        box.addView(extras);
+        lower.addView(extras);
         HorizontalScrollView scroller=new HorizontalScrollView(m);LinearLayout filters=m.row();
-        scroller.addView(filters);box.addView(scroller);
+        scroller.addView(filters);lower.addView(scroller);
         for(int k:new int[]{5,2,3,1,4,0}){
             Button f=button(FILTERS[k],s.filter==k,()->{
                 history.save(this);for(Sheet q:pages)if(all||q==s)q.filter=k;
@@ -307,7 +322,7 @@ final class Studio {
             f.setTag(k);filters.addView(f,m.dp(86),m.dp(78));
             if(s.filter==k)f.post(()->scroller.scrollTo(f.getLeft()-m.dp(115),0));
         }
-        LinearLayout tools=m.row();box.addView(tools);
+        LinearLayout tools=m.row();lower.addView(tools);
         action(tools,"Retake",()->{replace=index;capture(false);});
         if(pages.size()<max())action(tools,"+ Add",()->capture(false));
         action(tools,"↶ Left",()->{history.save(this);s.turns++;layout=false;review();});
@@ -350,7 +365,7 @@ final class Studio {
             Main.Paper paper=m.new Paper();paper.bitmap=bitmap;
             AlertDialog d=new AlertDialog.Builder(m).setTitle("Pinch to zoom · Drag to move")
                 .setView(paper).setPositiveButton("Close",null).create();
-            d.setOnDismissListener(v->bitmap.recycle());
+            d.setOnDismissListener(v->{paper.bitmap=null;bitmap.recycle();});
             d.show();d.getWindow().setLayout(-1,(int)(m.getResources().getDisplayMetrics().heightPixels*.90));
         });
     }
