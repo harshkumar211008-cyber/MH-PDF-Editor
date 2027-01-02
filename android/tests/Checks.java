@@ -294,6 +294,18 @@ public final class Checks extends Instrumentation {
             if(virtualCamera&&!name.equals("Studio"))captureUI(m,"android-"+name.toLowerCase(java.util.Locale.ROOT));
         }
     }
+    void verifyInk(Main m,RectF expected)throws Exception{
+        Bitmap page=Main.renderPage(m,m.data,0,1000);
+        int inside=0,outside=0;
+        for(int y=0;y<page.getHeight();y++)for(int x=0;x<page.getWidth();x++){
+            int c=page.getPixel(x,y);
+            if(Color.blue(c)-Color.red(c)<60)continue;
+            if(expected.contains((x+.5f)/page.getWidth(),(y+.5f)/page.getHeight()))inside++;
+            else outside++;
+        }
+        page.recycle();
+        require(inside>60&&outside==0,"Rendered blue ink inside "+inside+" outside "+outside);
+    }
     void signatureJourney(Main m)throws Exception{
         byte[] original=Pages.blank(595,842,1,1,0);
         Bitmap art=Bitmap.createBitmap(600,220,Bitmap.Config.ARGB_8888);
@@ -315,6 +327,13 @@ public final class Checks extends Instrumentation {
             float x=b.centerX(),y=b.centerY();
             touch(m,0,x,y);touch(m,2,x+r.width()*.12f,y+r.height()*.18f);touch(m,1,x+r.width()*.12f,y+r.height()*.18f);
             find(m.root,"+").performClick();
+            b=m.mark.display(r);
+            float handle=b.right-m.dp(5);
+            touch(m,0,handle,b.bottom);
+            require(Math.abs(m.mark.display(r).right-b.right)<1,"Resize handle jumped on touch");
+            touch(m,2,handle+m.dp(12),b.bottom);touch(m,1,handle+m.dp(12),b.bottom);
+            RectF resized=m.mark.display(r);
+            require(Math.abs(resized.left-b.left)<1&&Math.abs(resized.right-b.right-m.dp(12))<1,"Keep left edge while resizing");
         });idle(m);
         require(m.toolbar.getVisibility()==android.view.View.GONE,"Keep space for signing");
         RectF destination=new RectF(m.mark.bounds);
@@ -323,6 +342,7 @@ public final class Checks extends Instrumentation {
         if(virtualCamera)captureUI(m,"android-signature");
         runOnMainSync(()->find(m.root,"Apply").performClick());idle(m);
         byte[] signed=m.data;
+        verifyInk(m,destination);
         require(m.mark==null&&m.past.size()==1,"Signature undo step");
         runOnMainSync(()->m.travel(m.past,m.future));idle(m);
         require(Arrays.equals(original,m.data),"Undo signature");
@@ -345,6 +365,7 @@ public final class Checks extends Instrumentation {
             require(SignatureMark.hit(doc,0,destination.centerX(),destination.centerY())==null,"No duplicate signature");
             require(SignatureMark.hit(doc,0,.01f,.01f)!=null,"New signature location");
         }
+        verifyInk(m,new RectF(0,0,destination.width(),destination.height()));
         require(input.delete(),"Clean signature fixture");
         runOnMainSync(()->m.home(false));idle(m);
     }
