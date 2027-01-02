@@ -115,6 +115,15 @@ public final class Checks extends Instrumentation {
         }
         runOnMainSync(()->m.travel(m.past,m.future));idle(m);
     }
+    void tapLabel(Main m)throws Exception{
+        runOnMainSync(()->{
+            RectF r=m.paper.rect;
+            for(int act:new int[]{0,1}){
+                android.view.MotionEvent e=android.view.MotionEvent.obtain(0,10,act,r.left+r.width()*.36f,r.top+r.height()*.56f,0);
+                m.paper.dispatchTouchEvent(e);e.recycle();
+            }
+        });idle(m);
+    }
     void inlineTyping(Main m)throws Exception{
         runOnMainSync(()->{
             m.select("Add text");
@@ -145,6 +154,23 @@ public final class Checks extends Instrumentation {
         try(PDDocument d=PDDocument.load(m.data)){
             require(Pdf.strings(d.getPage(0),-1,null,d).contains("Direct sample"),"Inline text missing");
         }
+        runOnMainSync(()->{
+            m.type(0,0,new float[]{.5f,.66f});m.entry.setText("Second label");m.finishTyping(null);
+        });idle(m);
+        tapLabel(m);
+        require(m.entry!=null&&m.entry.getText().toString().equals("Direct sample"),"Add text must reopen the earlier label");
+        runOnMainSync(()->{m.entry.getText().delete(6,13);m.finishTyping(null);});idle(m);
+        try(PDDocument d=PDDocument.load(m.data)){
+            List<String> labels=Pdf.strings(d.getPage(0),-1,null,d);
+            require(labels.contains("Direct")&&labels.contains("Second label")&&!labels.contains("Direct sample"),"Partial label update");
+        }
+        tapLabel(m);
+        runOnMainSync(()->{m.entry.setText("");m.finishTyping(null);});idle(m);
+        try(PDDocument d=PDDocument.load(m.data)){
+            List<String> labels=Pdf.strings(d.getPage(0),-1,null,d);
+            require(!labels.contains("Direct")&&labels.contains("Second label"),"Delete one label");
+        }
+        for(int i=0;i<3;i++){runOnMainSync(()->m.travel(m.past,m.future));idle(m);}
         runOnMainSync(()->m.travel(m.past,m.future));idle(m);
         runOnMainSync(()->{m.type(50,60,new float[]{.3f,.4f});m.entry.setText("Cancel sample");m.discard();});
         require(m.past.isEmpty()&&m.entry==null,"Cancel must discard without history");
