@@ -253,6 +253,23 @@ public final class Checks extends Instrumentation {
             for(java.io.File f:images)if(f!=null&&!f.delete())throw new java.io.IOException("Fixture cleanup failed");
         }
     }
+    void toolSearch(Main m)throws Exception{
+        Workspace w=new Workspace(m);
+        runOnMainSync(w::tools);idle(m);
+        android.view.View panel=w.palette.getWindow().getDecorView();
+        android.widget.EditText query=panel.findViewWithTag("tool-query");
+        require(query!=null&&find(panel,"Page ranges")!=null,"Browse tools");
+        if(virtualCamera)captureUI(m,"android-tools");
+        runOnMainSync(()->query.setText(" extract "));idle(m);
+        require(find(panel,"Page ranges")!=null&&find(panel,"Print")==null,"Filter page tools");
+        runOnMainSync(()->query.setText("RESIZE"));idle(m);
+        require(find(panel,"Compress")!=null,"Find compression by intent");
+        runOnMainSync(()->query.setText("missing-tool"));idle(m);
+        require(panel.findViewWithTag("no-results")!=null,"Empty search feedback");
+        runOnMainSync(()->{query.setText("highlight");find(panel,"Highlight").performClick();});idle(m);
+        require(!w.palette.isShowing()&&m.tool.equals("Highlight")&&find(m.root,"Highlight").isSelected(),"Search to tool");
+        runOnMainSync(()->m.select("View"));idle(m);
+    }
     void settings(Main m)throws Exception{
         android.view.View gear=m.root.findViewWithTag("settings");
         require(gear!=null&&gear.getContentDescription().toString().equals("Settings"),"Settings gear missing");
@@ -506,6 +523,7 @@ public final class Checks extends Instrumentation {
                 require(Arrays.equals(m.data,sample)&&m.paper.bitmap!=null,"Reopen from Recent");
                 require(m.stage.getHeight()>m.root.getHeight()/3,"Toolbar covered the page");
                 require(find(m.root,"All tools")!=null,"All tools unavailable");
+                toolSearch(m);
                 require(find(m.root,"Edit text")!=null&&find(m.root,"Save copy")!=null,"Editor shortcuts");
                 runOnMainSync(()->find(m.root,"Add text").performClick());idle(m);
                 require(m.tool.equals("Add text")&&find(m.root,"Add text").isSelected(),"Active tool");

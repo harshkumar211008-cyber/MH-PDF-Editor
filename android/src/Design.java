@@ -177,9 +177,9 @@ final class Design {
         bar.addView(icon(R.drawable.mh_maximize,"Fit page",()->m.paper.fit()));
         bar.addView(icon(R.drawable.mh_printer,"Print",()->m.finishTyping(()->Printing.choose(m))));
         Button all=m.button("All tools",false,m::more);compact(all,13);
-        all.setTextColor(RED);all.setPadding(m.dp(9),m.dp(6),m.dp(9),m.dp(6));
-        all.setCompoundDrawables(glyph(R.drawable.mh_grid2x2,RED,16),null,null,null);
-        background(all,0xffffedf0,13,false);bar.addView(all);m.root.addView(bar,m.match,m.wrap);
+        all.setTextColor(WHITE);all.setPadding(m.dp(9),m.dp(6),m.dp(9),m.dp(6));
+        all.setCompoundDrawables(glyph(R.drawable.mh_grid2x2,WHITE,16),null,null,null);
+        background(all,INK,13,false);bar.addView(all);m.root.addView(bar,m.match,m.wrap);
         View divider=new View(m);divider.setBackgroundColor(LINE);m.root.addView(divider,m.match,m.dp(1));
     }
     void state(){
@@ -206,6 +206,9 @@ final class Design {
             case "Add photo page":return R.drawable.mh_fileimage;
             case "Delete":return R.drawable.mh_trash2;
             case "Rotate":return R.drawable.mh_rotatecw;
+            case "Page ranges":return R.drawable.mh_filestack;
+            case "Watermark":return R.drawable.mh_filetext;
+            case "Go to page":return R.drawable.mh_arrowupright;
             case "Find text":return R.drawable.mh_search;
             case "Fit":return R.drawable.mh_maximize;
             case "Print":case "Direct USB print":return R.drawable.mh_printer;
@@ -216,10 +219,10 @@ final class Design {
     Button tool(String name){
         boolean active=m.tool.equals(name);
         Button b=m.button(name,false,()->m.finishTyping(()->m.select(name)));compact(b,12);
-        b.setSelected(active);b.setTextColor(active?RED:GRAY);
-        b.setCompoundDrawables(null,glyph(symbol(name),active?RED:GRAY,22),null,null);
+        b.setSelected(active);b.setTextColor(active?WHITE:GRAY);
+        b.setCompoundDrawables(null,glyph(symbol(name),active?WHITE:GRAY,22),null,null);
         b.setPadding(m.dp(9),m.dp(9),m.dp(9),m.dp(9));b.setMinWidth(m.dp(68));
-        background(b,active?0xffffedf0:WHITE,14,false);
+        background(b,active?RED:WHITE,14,false);
         return b;
     }
 }
