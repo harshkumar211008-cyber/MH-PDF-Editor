@@ -212,6 +212,8 @@ public final class Checks extends Instrumentation {
             require(scan.pages.get(1)==first&&scan.index==1,"Reorder scan");
             runOnMainSync(()->find(scan.box,"Grayscale").performClick());idle(m);
             require(first.filter==4,"Filter");
+            require(find(scan.box,"Grayscale").isSelected()&&!find(scan.box,"Original").isSelected(),"Filter selection");
+            require(find(scan.box,"Delete").getHeight()>=m.dp(48),"Delete target");
             runOnMainSync(()->find(scan.box,"Undo").performClick());idle(m);
             require(first.filter==1&&scan.index==1,"Undo filter");
             runOnMainSync(()->find(scan.box,"Undo").performClick());idle(m);
