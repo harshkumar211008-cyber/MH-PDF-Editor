@@ -97,11 +97,8 @@ def stripes(name):
 
 def choose_document(title):
     press("Open PDF")
-    try:
-        node(title, 1)
-    except AssertionError:
-        press("Show roots")
-        press("Downloads")
+    press("Show roots")
+    press("Downloads")
     for attempt in range(3):
         rows = tree()
         if any(i.get("text") == "Save copy" for i in rows):
@@ -203,4 +200,5 @@ if __name__ == "__main__":
     except Exception:
         if OUT.is_dir():
             snapshot("error")
+            print(shell("logcat", "-d", "-s", "DocumentsUI:W", "MHPDF:W", "DocumentsActivity:W")[-900:])
         raise
