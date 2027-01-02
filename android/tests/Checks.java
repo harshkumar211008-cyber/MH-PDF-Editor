@@ -497,6 +497,11 @@ public final class Checks extends Instrumentation {
                 restored.record(android.net.Uri.fromFile(temp),"Fixture.pdf");
                 runOnMainSync(()->m.home(false));idle(m);
                 require(find(m.root,"Open PDF")!=null&&find(m.root,"New PDF")!=null,"Home actions");
+                for(String action:new String[]{"Open PDF","Scan to PDF","Image KB / MB","PDF KB / MB","Documents to PDF","PDF to files","Merge PDFs","Photo to PDF"}){
+                    android.view.View v=find(m.root,action);
+                    require(v!=null&&v.getHeight()>=m.dp(48),"Home touch target "+action);
+                }
+                require(m.root.findViewWithTag("resume-page")!=null,"Recent file needs a page number");
                 runOnMainSync(()->find(m.root,"Fixture.pdf").performClick());idle(m);
                 require(Arrays.equals(m.data,sample)&&m.paper.bitmap!=null,"Reopen from Recent");
                 require(m.stage.getHeight()>m.root.getHeight()/3,"Toolbar covered the page");

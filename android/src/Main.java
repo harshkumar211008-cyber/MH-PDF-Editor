@@ -96,7 +96,11 @@ public final class Main extends Activity {
             }return i;
         });
         letter=getSharedPreferences("scanner",0).getBoolean("letter",false);
-        converters=new Converters(this);updates=new AppUpdate(this);status=label("",13,false);home(b==null);
+        converters=new Converters(this);updates=new AppUpdate(this);status=label("",13,false);status.setVisibility(View.GONE);status.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+            public void onTextChanged(CharSequence s,int a,int b,int c){status.setVisibility(s.length()==0?View.GONE:View.VISIBLE);}
+            public void afterTextChanged(Editable e){}
+        });home(b==null);
     }
     void reset(){
         root.removeAllViews();if(status.getParent()!=null)((ViewGroup)status.getParent()).removeView(status);
@@ -109,11 +113,8 @@ public final class Main extends Activity {
         box.setPadding(dp(16),dp(10),dp(16),dp(18));
         design.header(box,intro);
         box.addView(status,match,wrap);
-        converters.home(box);
         new Recent(this).show(box);
-        design.vertical(box,10);
-        Button sample=design.card("Try a sample",R.drawable.mh_play,Design.BLUE,()->create(true));
-        box.addView(sample,match,wrap);
+        converters.home(box);
         design.updateArea(box);
         scroll.addView(box);root.addView(scroll,match,match);
         if(intro&&android.animation.ValueAnimator.areAnimatorsEnabled()){
